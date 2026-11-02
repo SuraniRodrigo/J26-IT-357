@@ -1340,7 +1340,13 @@ export default function InventoryOptimizationView() {
   const styles = useMemo(() => getStyles(c), [c]);
 
   // ── Navigation ────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState('operations');
+  const [activeTab, setActiveTab] = useState(() => {
+    try { return localStorage.getItem('optichain_active_tab') || 'simulator'; } catch { return 'simulator'; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('optichain_active_tab', activeTab); } catch (_) {}
+  }, [activeTab]);
 
   // ── API Data ──────────────────────────────────────────────────────────────
   const [loading, setLoading] = useState(true);
@@ -1440,6 +1446,7 @@ export default function InventoryOptimizationView() {
   const [showOptimizerModal, setShowOptimizerModal] = useState(false);
   const [computedPolicies, setComputedPolicies] = useState([]);
   const [showInventoryPicker, setShowInventoryPicker] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState('');
 
   // ── Toast system ──────────────────────────────────────────────────────────
   const showToast = useCallback((msg, type = 'success') => {
@@ -5963,23 +5970,26 @@ export default function InventoryOptimizationView() {
           style={{ ...styles.tabContent, animation: 'content-fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1)' }}
         >
 
-          {/* Primary Architecture: Adaptive Policy Optimizer (Module 3 Engine) */}
+          {/* ═══ MASTER-DETAIL ADAPTIVE OPTIMIZATION COCKPIT (OPTION A) ═══ */}
           <div style={{
             ...styles.card,
             border: `1.5px solid ${isDark ? 'rgba(59,130,246,0.35)' : '#BFDBFE'}`,
             boxShadow: isDark ? '0 16px 40px rgba(0,0,0,0.45)' : '0 8px 24px rgba(37,99,235,0.06)',
-            padding: '20px 24px',
-            marginBottom: '20px',
+            padding: '22px 24px',
+            marginBottom: '22px',
           }}>
-            {/* Header / Launch Bar */}
+            {/* Top Bar */}
             <div style={{
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              borderBottom: `1.5px solid ${c.tableBorder}`,
+              paddingBottom: '16px',
+              marginBottom: '20px',
               flexWrap: 'wrap',
-              gap: '14px',
+              gap: '12px',
             }}>
-              <div style={{ display:'flex', alignItems:'center', gap:'12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{
                   width: '42px',
                   height: '42px',
@@ -5995,54 +6005,35 @@ export default function InventoryOptimizationView() {
                   🛡️
                 </div>
                 <div>
-                  <div style={{ fontSize:'15.5px', fontWeight:800, color:c.title, display:'flex', alignItems:'center', gap:'8px' }}>
-                    <span>Adaptive Policy Optimizer</span>
-                    <span style={{ fontSize:'10px', padding:'2px 8px', borderRadius:'12px', background: isDark ? 'rgba(59,130,246,0.15)' : '#EFF6FF', color: '#60A5FA', fontWeight: 700, border: '1px solid rgba(59,130,246,0.3)' }}>
-                      Module 3 Engine
+                  <div style={{ fontSize: '16px', fontWeight: 900, color: c.title, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span>Adaptive Optimization Cockpit</span>
+                    <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '12px', background: isDark ? 'rgba(59,130,246,0.15)' : '#EFF6FF', color: '#60A5FA', fontWeight: 800, border: '1px solid rgba(59,130,246,0.3)' }}>
+                      Master-Detail Split View
                     </span>
                   </div>
-                  <div style={{ fontSize:'12px', color:c.sub, marginTop:'2px' }}>
-                    Active SKU: <strong style={{ color: '#2563EB' }}>{directParams.product_id}</strong> · Current On-Hand: <strong>{directParams.current_inventory.toLocaleString()}</strong> units · Disruption Risk: <strong style={{ color: directParams.disruption_probability > 0.6 ? '#EF4444' : '#10B981' }}>{(directParams.disruption_probability * 100).toFixed(0)}%</strong>
+                  <div style={{ fontSize: '12px', color: c.sub, marginTop: '2px' }}>
+                    Select an apparel raw material from the catalog to inspect inventory levels, adjust simulation levers, and compute dynamic replenishment policy.
                   </div>
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div style={{ display:'flex', alignItems:'center', gap:'10px', flexWrap:'wrap' }}>
+              {/* Quick Actions */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <button
                   className="btn-hover"
-                  onClick={() => setShowInventoryPicker(true)}
-                  style={{
-                    padding: '9px 18px',
-                    borderRadius: '10px',
-                    border: `1.5px solid ${isDark ? 'rgba(59,130,246,0.5)' : '#BFDBFE'}`,
-                    background: isDark ? 'rgba(59,130,246,0.15)' : '#EFF6FF',
-                    color: isDark ? '#93C5FD' : '#1D4ED8',
-                    fontSize: '12.5px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    boxShadow: '0 2px 8px rgba(37,99,235,0.15)',
-                  }}
-                  title="Open catalog to pick a material"
-                >
-                  <span>📋</span> View Inventory ({productsList.length} SKUs)
-                </button>
-
-                <button
-                  className="btn-hover"
-                  onClick={async()=>{
+                  onClick={async () => {
                     setIsExecutingDirectApi(true);
-                    try{
+                    try {
                       const r = await optimizeInventoryDetailed(directParams);
                       setDirectApiResult(r);
                       setComputedPolicies(prev => [{ ...r, _computedAt: new Date().toISOString() }, ...prev]);
-                      showToast(`✓ Optimal policy computed for ${directParams.product_id}`);
-                    } catch(e){
-                      showToast(`Optimization error: ${e.message||'Unknown'}`, 'error');
-                    } finally{
+                      if (!r.reorder_required || r.material_shortage <= 0) {
+                        setReleasedGates(prev => ({ ...prev, [directParams.product_id]: true }));
+                      }
+                      showToast(`✓ Optimal policy computed for ${directParams.product_id}! Ready for factory scheduling.`);
+                    } catch(e) {
+                      showToast(`Optimization error: ${e.message || 'Unknown'}`, 'error');
+                    } finally {
                       setIsExecutingDirectApi(false);
                     }
                   }}
@@ -6057,73 +6048,80 @@ export default function InventoryOptimizationView() {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
+                    cursor: isExecutingDirectApi ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {isExecutingDirectApi ? '⟳ Computing Policy...' : `⚡ Optimize ${directParams.product_id}`}
+                  {isExecutingDirectApi ? '⟳ Computing Policy...' : `⚡ Compute Policy for ${directParams.product_id}`}
                 </button>
               </div>
             </div>
 
-            {/* ═══ MODAL: COMPACT INVENTORY CATALOG PICKER ═══ */}
-            {showInventoryPicker && (
+            {/* Split Screen Master-Detail Grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(280px, 320px) 1fr',
+              gap: '22px',
+              alignItems: 'start',
+            }}>
+              {/* LEFT PANE: Raw Materials Catalog (Master) */}
               <div style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0,0,0,0.65)',
-                backdropFilter: 'blur(6px)',
-                zIndex: 99999,
+                background: isDark ? 'rgba(0,0,0,0.25)' : '#F8FAFC',
+                borderRadius: '16px',
+                border: `1px solid ${c.tableBorder}`,
+                padding: '16px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '20px',
-                animation: 'content-fade-in 0.2s ease',
+                flexDirection: 'column',
+                gap: '12px',
               }}>
-                <div style={{
-                  background: isDark ? '#0F172A' : '#FFFFFF',
-                  border: `1.5px solid ${isDark ? 'rgba(59,130,246,0.3)' : '#BFDBFE'}`,
-                  borderRadius: '18px',
-                  width: '100%',
-                  maxWidth: '1000px',
-                  maxHeight: '90vh',
-                  boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
-                  overflow: 'hidden',
-                }}>
-                  {/* Modal Header */}
-                  <div style={{
-                    padding: '16px 22px',
-                    background: isDark ? 'rgba(0,0,0,0.35)' : '#F8FAFC',
-                    borderBottom: `1px solid ${c.tableBorder}`,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}>
-                    <div>
-                      <div style={{ fontWeight: 900, fontSize: '15px', color: c.title, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>📋</span> Select Raw Material to Inspect
-                      </div>
-                      <div style={{ fontSize: '11px', color: c.sub, marginTop: '2px' }}>
-                        Choose a material to view its inventory details and run optimization.
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => setShowInventoryPicker(false)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        fontSize: '20px',
-                        cursor: 'pointer',
-                        color: c.sub,
-                        padding: '4px 8px',
-                        lineHeight: 1,
-                      }}
-                    >
-                      ✕
-                    </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 900, color: c.title, textTransform: 'uppercase', letterSpacing: '.06em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>📦</span> Materials Catalog
                   </div>
+                  <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 8px', borderRadius: '10px', background: isDark ? 'rgba(59,130,246,0.15)' : '#EFF6FF', color: '#2563EB' }}>
+                    {productsList.length} SKUs
+                  </span>
+                </div>
 
-                  {/* Compact Inventory List */}
-                  <div style={{ maxHeight: 'min(260px, 30vh)', overflowY: 'auto', padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {productsList.map(item => {
+                {/* Filter / Search input */}
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type="text"
+                    placeholder="Search SKU or name..."
+                    value={catalogSearch}
+                    onChange={e => setCatalogSearch(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 12px 8px 32px',
+                      borderRadius: '8px',
+                      border: `1px solid ${c.inputBorder}`,
+                      background: isDark ? '#1E293B' : '#FFFFFF',
+                      color: c.title,
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      outline: 'none',
+                    }}
+                  />
+                  <span style={{ position: 'absolute', left: '10px', top: '8px', fontSize: '13px', color: c.sub, pointerEvents: 'none' }}>
+                    🔍
+                  </span>
+                </div>
+
+                {/* Scrollable List of Materials */}
+                <div style={{
+                  maxHeight: '560px',
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  paddingRight: '4px',
+                }}>
+                  {productsList
+                    .filter(item => {
+                      if (!catalogSearch) return true;
+                      const q = catalogSearch.toLowerCase();
+                      return item.product_id.toLowerCase().includes(q) || (item.product_name && item.product_name.toLowerCase().includes(q));
+                    })
+                    .map(item => {
                       const isSelected = item.product_id === directParams.product_id;
                       const isRiskHigh = item.disruption_probability >= 0.7;
                       const riskColor = isRiskHigh ? '#EF4444' : item.disruption_probability >= 0.35 ? '#F59E0B' : '#10B981';
@@ -6132,9 +6130,8 @@ export default function InventoryOptimizationView() {
                           key={item.product_id}
                           className="btn-hover"
                           onClick={() => {
-                            // Update active parameters with selected item
                             setSelectedSku(item.product_id);
-                            setDirectParams({
+                            const newParams = {
                               ...directParams,
                               product_id: item.product_id,
                               current_inventory: item.current_inventory,
@@ -6144,265 +6141,90 @@ export default function InventoryOptimizationView() {
                               demand_std_dev: item.demand_std_dev,
                               disruption_probability: item.disruption_probability,
                               supplier_trust_score: item.supplier_trust_score,
-                            });
+                            };
+                            setDirectParams(newParams);
                             setDirectApiResult(null);
-                            showToast(`Selected ${item.product_id} (${item.product_name})`);
+                            showToast(`Loaded ${item.product_id} (${item.product_name}) into Workbench`);
                           }}
                           style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: '12px 16px',
+                            padding: '11px 13px',
                             borderRadius: '12px',
                             border: `1.5px solid ${isSelected ? '#2563EB' : isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}`,
                             background: isSelected
-                              ? (isDark ? 'rgba(37,99,235,0.18)' : '#EFF6FF')
-                              : (isDark ? 'rgba(255,255,255,0.02)' : '#FFFFFF'),
+                              ? (isDark ? 'rgba(37,99,235,0.22)' : '#EFF6FF')
+                              : (isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF'),
                             cursor: 'pointer',
-                            transition: 'all 0.15s ease',
+                            transition: 'all 0.18s ease',
+                            boxShadow: isSelected ? '0 4px 12px rgba(37,99,235,0.22)' : 'none',
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{
-                              width: '38px',
-                              height: '38px',
-                              borderRadius: '10px',
-                              background: isDark ? 'rgba(59,130,246,0.15)' : '#F1F5F9',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: 900,
-                              fontSize: '11px',
-                              color: '#2563EB',
-                            }}>
-                              {item.product_id.split('-')[0]}
-                            </div>
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontWeight: 900, fontSize: '13px', color: isSelected ? '#2563EB' : c.title }}>
-                                  {item.product_id}
-                                </span>
-                                <span style={{ fontSize: '11px', color: c.sub, fontWeight: 600 }}>
-                                  · {item.product_name}
-                                </span>
-                              </div>
-                              <div style={{ fontSize: '10.5px', color: c.sub, marginTop: '2px' }}>
-                                Category: <strong>{item.category || 'Apparel Raw Material'}</strong> · Lead Time: <strong>{item.average_lead_time} days</strong>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                            <div style={{ textAlign: 'right' }}>
-                              <div style={{ fontSize: '12.5px', fontWeight: 800, color: c.title }}>
-                                {item.current_inventory.toLocaleString()} units
-                              </div>
-                              <div style={{ fontSize: '10px', color: c.sub }}>
-                                Warehouse Stock
-                              </div>
-                            </div>
-
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                            <span style={{ fontWeight: 900, fontSize: '13px', color: isSelected ? '#2563EB' : c.title }}>
+                              {item.product_id}
+                            </span>
                             <span style={{
-                              fontSize: '10px',
+                              fontSize: '9.5px',
                               fontWeight: 800,
-                              padding: '3px 9px',
-                              borderRadius: '6px',
+                              padding: '2px 6px',
+                              borderRadius: '5px',
                               background: `${riskColor}18`,
                               color: riskColor,
                               border: `1px solid ${riskColor}40`,
-                              whiteSpace: 'nowrap',
                             }}>
                               {(item.disruption_probability * 100).toFixed(0)}% Risk
                             </span>
-
-                            <button
-                              style={{
-                                padding: '6px 14px',
-                                borderRadius: '8px',
-                                border: 'none',
-                                background: isSelected ? '#2563EB' : isDark ? 'rgba(255,255,255,0.08)' : '#F1F5F9',
-                                color: isSelected ? '#FFFFFF' : c.title,
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {isSelected ? '✓ Selected' : 'Select ➔'}
-                            </button>
+                          </div>
+                          <div style={{ fontSize: '11px', color: c.sub, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: '6px', fontWeight: 600 }}>
+                            {item.product_name}
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: c.sub, borderTop: `1px dashed ${c.tableBorder}`, paddingTop: '5px' }}>
+                            <span>Stock: <strong style={{ color: c.title }}>{item.current_inventory.toLocaleString()}</strong></span>
+                            <span style={{ color: isSelected ? '#2563EB' : c.sub, fontWeight: isSelected ? 800 : 500 }}>
+                              {isSelected ? '● ACTIVE' : 'Inspect ➔'}
+                            </span>
                           </div>
                         </div>
                       );
                     })}
-                  </div>
-
-                  <div style={{
-                    margin: '0 18px 18px',
-                    padding: '16px',
-                    background: isDark ? 'rgba(0,0,0,0.32)' : '#F0F9FF',
-                    borderRadius: '14px',
-                    border: `1.5px solid ${isDark ? 'rgba(56,189,248,0.25)' : '#BAE6FD'}`,
-                    overflowY: 'auto',
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '18px' }}>📦</span>
-                        <div>
-                          <div style={{ fontSize: '13.5px', fontWeight: 900, color: c.title }}>
-                            Inventory Details: <span style={{ color: '#0284C7' }}>{directParams.product_id}</span>
-                          </div>
-                          <div style={{ fontSize: '11px', color: c.sub }}>
-                            Selected material and optimization inputs
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        className="btn-hover"
-                        onClick={async () => {
-                          setIsExecutingDirectApi(true);
-                          try {
-                            const r = await optimizeInventoryDetailed(directParams);
-                            setDirectApiResult(r);
-                            setComputedPolicies(prev => [{ ...r, _computedAt: new Date().toISOString() }, ...prev]);
-                            if (!r.reorder_required || r.material_shortage <= 0) {
-                              setReleasedGates(prev => ({ ...prev, [directParams.product_id]: true }));
-                            }
-                            setShowInventoryPicker(false);
-                            showToast(`✓ Optimization complete for ${directParams.product_id}! Results synced to Production Readiness.`);
-                          } catch(e) {
-                            showToast(`Optimization error: ${e.message || 'Unknown'}`, 'error');
-                          } finally {
-                            setIsExecutingDirectApi(false);
-                          }
-                        }}
-                        disabled={isExecutingDirectApi}
-                        style={{
-                          padding: '9px 20px',
-                          borderRadius: '10px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #0284C7, #0369A1)',
-                          color: '#FFFFFF',
-                          fontSize: '12.5px',
-                          fontWeight: 800,
-                          cursor: isExecutingDirectApi ? 'not-allowed' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '7px',
-                          boxShadow: '0 4px 14px rgba(2,132,199,0.35)',
-                        }}
-                      >
-                        {isExecutingDirectApi ? '⟳ Calculating Policy...' : '⚡ Run Optimization'}
-                      </button>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px' }}>
-                      {[
-                        ['Material', currentProduct.product_name],
-                        ['Category', currentProduct.category || 'Raw Material'],
-                        ['Physical Stock', `${Number(directParams.current_inventory).toLocaleString()} ${currentProduct.unit || 'units'}`],
-                        ['In-Transit Stock', `${Number(directParams.in_transit_qty || 0).toLocaleString()} ${currentProduct.unit || 'units'}`],
-                        ['Forecast Demand', `${Number(directParams.forecasted_demand).toLocaleString()} ${currentProduct.unit || 'units'}`],
-                        ['Demand Std. Deviation', `${Number(directParams.demand_std_dev).toLocaleString()} ${currentProduct.unit || 'units'}`],
-                        ['Lead Time', `${directParams.average_lead_time} days`],
-                        ['Lead Time Std. Deviation', `${directParams.lead_time_std_dev} days`],
-                        ['Disruption Risk', `${(directParams.disruption_probability * 100).toFixed(0)}%`],
-                        ['Supplier Trust', `${directParams.supplier_trust_score}/100`],
-                        ['Target Service Level', `${(directParams.service_level * 100).toFixed(0)}%`],
-                        ['Disruption Scenario', directParams.scenario],
-                        ['Optimization Policy', directParams.policy_type],
-                      ].map(([label, value]) => (
-                        <div key={label} style={{
-                          background: isDark ? 'rgba(0,0,0,0.2)' : '#FFFFFF',
-                          padding: '9px 10px',
-                          borderRadius: '10px',
-                          border: `1px solid ${c.tableBorder}`,
-                          minWidth: 0,
-                        }}>
-                          <div style={{ fontSize: '10px', fontWeight: 800, color: c.sub, marginBottom: '4px' }}>{label}</div>
-                          <div style={{ fontSize: '12px', fontWeight: 800, color: c.title, overflowWrap: 'anywhere' }}>{value}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
                 </div>
               </div>
-            )}
 
-            {/* Dedicated Results Section */}
-            {directApiResult && (
-              <div style={{
-                marginTop:'18px',
-                background: isDark ? 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(37,99,235,0.05))' : 'linear-gradient(135deg, #F0FDF4, #EFF6FF)',
-                border: `1.5px solid ${isDark ? 'rgba(16,185,129,0.3)' : '#BBF7D0'}`,
-                borderRadius: '14px',
-                padding: '18px 20px',
-                animation: 'content-fade-in 0.3s ease-out',
-              }}>
-                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'14px', flexWrap:'wrap', gap:'10px' }}>
-                  <div style={{ fontWeight:800, color:'#10B981', fontSize:'13px', display:'flex', alignItems:'center', gap:'7px' }}>
-                    <span>✓</span> Optimal Adaptive Policy Calculated (FastAPI Engine 200 OK)
-                  </div>
-                  <div style={{ fontSize:'11.5px', color:c.sub }}>
-                    Risk Tier: <strong style={{ color: directApiResult.risk_level==='CRITICAL'?'#EF4444':directApiResult.risk_level==='HIGH'?'#F59E0B':'#10B981' }}>{directApiResult.risk_level}</strong> (Factor: {directApiResult.risk_factor?.toFixed(2)})
-                  </div>
-                </div>
-
-                <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:'10px' }}>
-                  {[
-                    ['Adaptive Safety Stock',  Math.round(directApiResult.safety_stock).toLocaleString()+' units', '#60A5FA'],
-                    ['Adaptive Reorder Point', Math.round(directApiResult.reorder_point).toLocaleString()+' units', c.title],
-                    ['Recommended ROQ',        Math.round(directApiResult.reorder_quantity).toLocaleString()+' units', '#34D399'],
-                    ['Risk-Adjusted Lead Time', directApiResult.risk_adjusted_lead_time+' days', '#F59E0B'],
-                    ['Backorder Probability',  (directApiResult.backorder_risk*100).toFixed(1)+'%', directApiResult.backorder_risk>0.3?'#F87171':'#34D399'],
-                    ['Production Shortage',    Math.round(directApiResult.material_shortage).toLocaleString()+' units', directApiResult.material_shortage>0?'#F87171':'#34D399'],
-                  ].map(([l,v,col],i)=>(
-                    <div key={i} style={{ background: isDark?'rgba(0,0,0,.28)':'#FFFFFF', borderRadius:'10px', padding:'12px', border:`1px solid ${c.tableBorder}`, textAlign:'center' }}>
-                      <div style={{ fontSize:'9.5px', fontWeight:800, color:c.sub, letterSpacing:'.04em' }}>{l}</div>
-                      <div style={{ fontSize:'17px', fontWeight:900, color:col, marginTop:'4px' }}>{v}</div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Directive & Downstream Actions */}
+              {/* RIGHT PANE: Workbench & Results (Detail) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                {/* Active Material Header Banner */}
                 <div style={{
-                  marginTop:'14px',
-                  background: isDark?'rgba(0,0,0,.35)':'#FFFFFF',
-                  padding:'12px 16px',
-                  borderRadius:'10px',
-                  border:`1px solid ${c.tableBorder}`,
-                  display:'flex',
-                  justifyContent:'space-between',
-                  alignItems:'center',
-                  flexWrap:'wrap',
-                  gap:'12px',
+                  padding: '16px 20px',
+                  background: isDark ? 'linear-gradient(135deg, rgba(37,99,235,0.18), rgba(30,41,59,0.5))' : 'linear-gradient(135deg, #EFF6FF, #F8FAFC)',
+                  borderRadius: '14px',
+                  border: `1.5px solid ${isDark ? 'rgba(59,130,246,0.3)' : '#BFDBFE'}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '12px',
                 }}>
-                  <div style={{ flex: 1, minWidth: '260px', fontSize:'12px', color:c.sub }}>
-                    <strong style={{ color:c.title }}>Action Directive:</strong> {directApiResult.reorder_recommendation}
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '18px', fontWeight: 900, color: '#2563EB' }}>{directParams.product_id}</span>
+                      <span style={{ fontSize: '14px', fontWeight: 800, color: c.title }}>· {currentProduct?.product_name || 'Apparel Material'}</span>
+                      <span style={{ fontSize: '10px', fontWeight: 800, padding: '2px 8px', borderRadius: '10px', background: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0', color: c.sub }}>
+                        {currentProduct?.category || 'Fabrics'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: c.sub, marginTop: '4px' }}>
+                      Supplier Trust: <strong>{directParams.supplier_trust_score}/100</strong> · 14-Day Forecast Demand: <strong>{directParams.forecasted_demand.toLocaleString()} units</strong>
+                    </div>
                   </div>
-                  
-                  {/* Action Handlers: Download & Send to Self-Healing Production */}
-                  <div style={{ display:'flex', gap:'8px', alignItems:'center', flexWrap:'wrap' }}>
+
+                  <div style={{ display: 'flex', gap: '8px' }}>
                     <button
                       className="btn-hover"
-                      onClick={() => {
-                        const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify({
-                          timestamp: new Date().toISOString(),
-                          product_id: directParams.product_id,
-                          inputs: directParams,
-                          computed_policy: directApiResult,
-                        }, null, 2))}`;
-                        const downloadAnchor = document.createElement('a');
-                        downloadAnchor.setAttribute('href', jsonString);
-                        downloadAnchor.setAttribute('download', `OptiChain_Policy_${directParams.product_id}_${new Date().toISOString().slice(0,10)}.json`);
-                        document.body.appendChild(downloadAnchor);
-                        downloadAnchor.click();
-                        downloadAnchor.remove();
-                        showToast(`✓ Policy report exported as JSON`);
-                      }}
+                      onClick={() => setDrawerItem(currentProduct)}
                       style={{
                         padding: '7px 14px',
                         borderRadius: '8px',
                         border: `1px solid ${c.tagBorder}`,
-                        background: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+                        background: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
                         color: c.title,
                         fontSize: '11.5px',
                         fontWeight: 700,
@@ -6411,63 +6233,239 @@ export default function InventoryOptimizationView() {
                         alignItems: 'center',
                         gap: '6px',
                       }}
+                      title="Open full drawer for advanced supplier specifications"
                     >
-                      <span>📥</span> Download Policy (JSON)
-                    </button>
-
-                    <button
-                      className="btn-hover"
-                      onClick={() => handleExportPolicyPDF([directApiResult])}
-                      style={{
-                        padding: '7px 15px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(220,38,38,0.3)',
-                        background: isDark ? 'rgba(220,38,38,0.18)' : '#FEF2F2',
-                        color: '#DC2626',
-                        fontSize: '11.5px',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 2px 8px rgba(220,38,38,0.15)',
-                      }}
-                      title="Download PDF report for production line handoff"
-                    >
-                      <span>📄</span> Export PDF for Scheduling
-                    </button>
-
-                    <button
-                      className="btn-hover"
-                      onClick={() => {
-                        // Mark material availability and release gate for this product
-                        setReleasedGates(prev => ({ ...prev, [directParams.product_id]: true }));
-                        // Switch active tab to Module 4 Production Readiness
-                        setActiveTab('readiness');
-                        showToast(`🚀 Dispatched to Self-Healing Production! Opening Module 4 handoff...`);
-                      }}
-                      style={{
-                        padding: '7px 16px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #10B981, #059669)',
-                        color: '#FFFFFF',
-                        fontSize: '11.5px',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 4px 12px rgba(16,185,129,0.3)',
-                      }}
-                    >
-                      <span>🏭</span> Send to Self-Healing Production ➔
+                      <span>⚙️</span> Advanced Levers
                     </button>
                   </div>
                 </div>
+
+                {/* Section 1: Editable Simulation Parameters */}
+                <div style={{
+                  padding: '16px 18px',
+                  background: isDark ? 'rgba(0,0,0,0.2)' : '#FFFFFF',
+                  borderRadius: '14px',
+                  border: `1px solid ${c.tableBorder}`,
+                }}>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: c.title, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>🎛️</span> Operational Parameters (Editable Simulation Levers)
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+                    {/* Physical Stock */}
+                    <div style={{ background: isDark ? '#1E293B' : '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: `1px solid ${c.tableBorder}` }}>
+                      <label style={{ fontSize: '10.5px', fontWeight: 800, color: c.sub, display: 'block', marginBottom: '4px' }}>
+                        📦 Physical Stock (WMS)
+                      </label>
+                      <input
+                        type="number"
+                        value={directParams.current_inventory}
+                        onChange={e => setDirectParams({ ...directParams, current_inventory: Number(e.target.value) })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: `1px solid ${c.inputBorder}`, background: isDark ? '#0F172A' : '#FFFFFF', color: c.title, fontSize: '13px', fontWeight: 800 }}
+                      />
+                    </div>
+
+                    {/* In-Transit Stock */}
+                    <div style={{ background: isDark ? '#1E293B' : '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: `1px solid ${c.tableBorder}` }}>
+                      <label style={{ fontSize: '10.5px', fontWeight: 800, color: c.sub, display: 'block', marginBottom: '4px' }}>
+                        🚚 In-Transit Stock (Open POs)
+                      </label>
+                      <input
+                        type="number"
+                        value={directParams.in_transit_qty}
+                        onChange={e => setDirectParams({ ...directParams, in_transit_qty: Number(e.target.value) })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: `1px solid ${c.inputBorder}`, background: isDark ? '#0F172A' : '#FFFFFF', color: c.title, fontSize: '13px', fontWeight: 800 }}
+                      />
+                    </div>
+
+                    {/* Lead Time */}
+                    <div style={{ background: isDark ? '#1E293B' : '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: `1px solid ${c.tableBorder}` }}>
+                      <label style={{ fontSize: '10.5px', fontWeight: 800, color: c.sub, display: 'block', marginBottom: '4px' }}>
+                        ⏱️ Lead Time (Days)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={directParams.average_lead_time}
+                        onChange={e => setDirectParams({ ...directParams, average_lead_time: Number(e.target.value) })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: `1px solid ${c.inputBorder}`, background: isDark ? '#0F172A' : '#FFFFFF', color: c.title, fontSize: '13px', fontWeight: 800 }}
+                      />
+                    </div>
+
+                    {/* Service Level */}
+                    <div style={{ background: isDark ? '#1E293B' : '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: `1px solid ${c.tableBorder}` }}>
+                      <label style={{ fontSize: '10.5px', fontWeight: 800, color: c.sub, display: 'block', marginBottom: '4px' }}>
+                        🎯 Target Service Level
+                      </label>
+                      <select
+                        value={directParams.service_level}
+                        onChange={e => setDirectParams({ ...directParams, service_level: Number(e.target.value) })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: `1px solid ${c.inputBorder}`, background: isDark ? '#0F172A' : '#FFFFFF', color: c.title, fontSize: '12px', fontWeight: 700 }}
+                      >
+                        <option value={0.90}>90% SLA (Z = 1.282)</option>
+                        <option value={0.95}>95% SLA (Z = 1.645)</option>
+                        <option value={0.98}>98% SLA (Z = 2.054)</option>
+                        <option value={0.99}>99% SLA (Z = 2.326)</option>
+                      </select>
+                    </div>
+
+                    {/* Disruption Scenario */}
+                    <div style={{ background: isDark ? '#1E293B' : '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: `1px solid ${c.tableBorder}` }}>
+                      <label style={{ fontSize: '10.5px', fontWeight: 800, color: c.sub, display: 'block', marginBottom: '4px' }}>
+                        🌪️ Disruption Scenario
+                      </label>
+                      <select
+                        value={directParams.scenario}
+                        onChange={e => setDirectParams({ ...directParams, scenario: e.target.value })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: `1px solid ${c.inputBorder}`, background: isDark ? '#0F172A' : '#FFFFFF', color: c.title, fontSize: '12px', fontWeight: 700 }}
+                      >
+                        <option value="NORMAL">NORMAL · Baseline</option>
+                        <option value="MODERATE">MODERATE · Port Delay</option>
+                        <option value="SEVERE">SEVERE · Major Chokepoint</option>
+                      </select>
+                    </div>
+
+                    {/* Policy Strategy */}
+                    <div style={{ background: isDark ? '#1E293B' : '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: `1px solid ${c.tableBorder}` }}>
+                      <label style={{ fontSize: '10.5px', fontWeight: 800, color: c.sub, display: 'block', marginBottom: '4px' }}>
+                        🛡️ Optimization Policy
+                      </label>
+                      <select
+                        value={directParams.policy_type}
+                        onChange={e => setDirectParams({ ...directParams, policy_type: e.target.value })}
+                        style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: `1px solid ${c.inputBorder}`, background: isDark ? '#0F172A' : '#FFFFFF', color: c.title, fontSize: '12px', fontWeight: 700 }}
+                      >
+                        <option value="FORECAST_RISK_AWARE">FORECAST_RISK_AWARE</option>
+                        <option value="ADAPTIVE">ADAPTIVE (Dynamic Lead Time)</option>
+                        <option value="STATIC_BASELINE">STATIC_BASELINE (Fixed King's)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 2: Generated Output & Decision Directive */}
+                {directApiResult ? (
+                  <div style={{
+                    background: isDark ? 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(37,99,235,0.05))' : 'linear-gradient(135deg, #F0FDF4, #EFF6FF)',
+                    border: `1.5px solid ${isDark ? 'rgba(16,185,129,0.3)' : '#BBF7D0'}`,
+                    borderRadius: '14px',
+                    padding: '18px 20px',
+                    animation: 'content-fade-in 0.3s ease-out',
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                      <div style={{ fontWeight: 800, color: '#10B981', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                        <span>✓</span> Optimal Adaptive Policy Calculated (FastAPI Engine 200 OK)
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: c.sub }}>
+                        Risk Tier: <strong style={{ color: directApiResult.risk_level === 'CRITICAL' ? '#EF4444' : directApiResult.risk_level === 'HIGH' ? '#F59E0B' : '#10B981' }}>{directApiResult.risk_level}</strong> (Factor: {directApiResult.risk_factor?.toFixed(2)})
+                      </div>
+                    </div>
+
+                    {/* Bento Tiles of Output Results */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                      {[
+                        ['Adaptive Safety Stock', Math.round(directApiResult.safety_stock).toLocaleString() + ' units', '#60A5FA'],
+                        ['Adaptive Reorder Point', Math.round(directApiResult.reorder_point).toLocaleString() + ' units', c.title],
+                        ['Recommended ROQ', Math.round(directApiResult.reorder_quantity).toLocaleString() + ' units', '#34D399'],
+                        ['Risk-Adjusted Lead Time', directApiResult.risk_adjusted_lead_time + ' days', '#F59E0B'],
+                        ['Backorder Probability', (directApiResult.backorder_risk * 100).toFixed(1) + '%', directApiResult.backorder_risk > 0.3 ? '#F87171' : '#34D399'],
+                        ['Production Shortage', Math.round(directApiResult.material_shortage).toLocaleString() + ' units', directApiResult.material_shortage > 0 ? '#F87171' : '#34D399'],
+                      ].map(([l, v, col], i) => (
+                        <div key={i} style={{ background: isDark ? 'rgba(0,0,0,.28)' : '#FFFFFF', borderRadius: '10px', padding: '12px', border: `1px solid ${c.tableBorder}`, textAlign: 'center' }}>
+                          <div style={{ fontSize: '9.5px', fontWeight: 800, color: c.sub, letterSpacing: '.04em' }}>{l}</div>
+                          <div style={{ fontSize: '16px', fontWeight: 900, color: col, marginTop: '4px' }}>{v}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Directive & Downstream Actions */}
+                    <div style={{
+                      marginTop: '14px',
+                      background: isDark ? 'rgba(0,0,0,.35)' : '#FFFFFF',
+                      padding: '12px 16px',
+                      borderRadius: '10px',
+                      border: `1px solid ${c.tableBorder}`,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '12px',
+                    }}>
+                      <div style={{ flex: 1, minWidth: '240px', fontSize: '12px', color: c.sub }}>
+                        <strong style={{ color: c.title }}>Action Directive:</strong> {directApiResult.reorder_recommendation}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <button
+                          className="btn-hover"
+                          onClick={() => handleExportPolicyPDF([directApiResult])}
+                          style={{
+                            padding: '7px 15px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(220,38,38,0.3)',
+                            background: isDark ? 'rgba(220,38,38,0.18)' : '#FEF2F2',
+                            color: '#DC2626',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            boxShadow: '0 2px 8px rgba(220,38,38,0.15)',
+                          }}
+                          title="Download PDF report for production line handoff"
+                        >
+                          <span>📄</span> Export PDF
+                        </button>
+
+                        <button
+                          className="btn-hover"
+                          onClick={() => {
+                            setReleasedGates(prev => ({ ...prev, [directParams.product_id]: true }));
+                            setActiveTab('readiness');
+                            showToast(`🚀 Dispatched to Self-Healing Production! Opening Module 4 handoff...`);
+                          }}
+                          style={{
+                            padding: '7px 16px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            background: 'linear-gradient(135deg, #10B981, #059669)',
+                            color: '#FFFFFF',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            boxShadow: '0 4px 12px rgba(16,185,129,0.3)',
+                          }}
+                        >
+                          <span>🏭</span> Send to Production Readiness ➔
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{
+                    padding: '30px 20px',
+                    borderRadius: '14px',
+                    background: isDark ? 'rgba(0,0,0,0.15)' : '#F8FAFC',
+                    border: `1.5px dashed ${c.tableBorder}`,
+                    textAlign: 'center',
+                  }}>
+                    <div style={{ fontSize: '28px', marginBottom: '8px' }}>🎯</div>
+                    <div style={{ fontSize: '13.5px', fontWeight: 800, color: c.title }}>
+                      Ready to Compute Policy for {directParams.product_id}
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: c.sub, marginTop: '4px', maxWidth: '420px', margin: '4px auto 0' }}>
+                      Review or edit the physical stock and parameters above, then click <strong>&quot;Compute Policy for {directParams.product_id}&quot;</strong> to calculate optimal safety stock and line readiness.
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
+
 
           {/* Input Controls */}
           <div style={{
