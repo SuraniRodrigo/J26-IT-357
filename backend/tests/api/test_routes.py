@@ -56,6 +56,79 @@ def test_optimizer_recalculate_rejects_negative_severity():
     assert response.status_code == 422
 
 
+def test_production_optimize_uses_machine_capacity_and_detects_disruption():
+    response = client.post(
+        "/api/production/optimize",
+        json={
+            "product_id": "SKU-001",
+            "material_requirement": 100,
+            "material_shortage": 10,
+            "material_availability_flag": True,
+            "production_capacity": 120,
+            "machines": [
+                {
+                    "machine_id": "LOOM-1",
+                    "production_line": "Line Alpha",
+                    "capacity": 80,
+                    "availability": 0.5,
+                    "status": "degraded",
+                },
+                {
+                    "machine_id": "LOOM-3",
+                    "production_line": "Line Alpha",
+                    "capacity": 30,
+                    "availability": 1,
+                    "status": "operational",
+                },
+                {
+                    "machine_id": "LOOM-2",
+                    "production_line": "Line Beta",
+                    "capacity": 60,
+                    "availability": 1,
+                    "status": "operational",
+                },
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()[0]
+    assert result["production_line"] == "Line Alpha"
+    assert result["assigned_machine_id"] == "LOOM-1"
+    assert result["available_capacity"] == 70
+    assert result["planned_quantity"] == 63
+    assert result["disruption_detected"] is True
+    assert result["capacity_constraint_detected"] is True
+    assert result["reschedule_required"] is True
+
+
+def test_production_optimize_does_not_require_employee_data():
+    response = client.post(
+        "/api/production/optimize",
+        json={
+            "product_id": "SKU-001",
+            "material_requirement": 100,
+            "material_shortage": 0,
+            "material_availability_flag": True,
+            "production_capacity": 120,
+            "machines": [
+                {
+                    "machine_id": "CUT-1",
+                    "production_line": "Line Alpha",
+                    "capacity": 100,
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()[0]
+    assert result["planned_quantity"] == 100
+    assert result["disruption_detected"] is False
+    assert result["capacity_constraint_detected"] is True
+    assert result["reschedule_required"] is True
+
+
 def test_production_schedule_endpoint_returns_gantt_schedule():
     response = client.post(
         "/api/production/schedule",
