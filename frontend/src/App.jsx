@@ -671,6 +671,7 @@ function ProductionApp({ onBack }) {
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [selectedLine, setSelectedLine] = useState(null);
   const [activeTab, setActiveTab] = useState("Overview");
+  const [resourceReturnTab, setResourceReturnTab] = useState("Overview");
   const [loading, setLoading] = useState(false);
   const [backendError, setBackendError] = useState("");
   const [planError, setPlanError] = useState("");
@@ -871,6 +872,11 @@ function ProductionApp({ onBack }) {
     });
   }
 
+  function openResourceSetup() {
+    setResourceReturnTab(activeTab);
+    setActiveTab("Resources");
+  }
+
   return (
     <div className="factory-shell" data-theme={theme}>
       <aside className="factory-sidebar">
@@ -893,12 +899,17 @@ function ProductionApp({ onBack }) {
             ["Simulation", "▮"],
             ["Optimize", "⚙"],
             ["Schedule", "▦"],
+            ["Resources", "♙"],
           ].map(([label, icon]) => (
             <button
               key={label}
               type="button"
               className={activeTab === label ? "active" : ""}
-              onClick={() => setActiveTab(label)}
+              onClick={() =>
+                label === "Resources"
+                  ? openResourceSetup()
+                  : setActiveTab(label)
+              }
             >
               <span>{icon}</span>
               {label}
@@ -997,6 +1008,13 @@ function ProductionApp({ onBack }) {
             <RecoveryPlan isApplying={loading} onApply={recalculate} />
           )}
           {activeTab === "Schedule" && <ScheduleDashboard />}
+          {activeTab === "Resources" && (
+            <ResourceManagement
+              embedded
+              backLabel="← Production Optimizer"
+              onBack={() => setActiveTab(resourceReturnTab)}
+            />
+          )}
         </div>
       </main>
       {modalOpen && (
@@ -1066,15 +1084,6 @@ const modules = [
     status: "Self-healing enabled",
     description:
       "Monitor lines, diagnose disruptions, and regenerate schedules.",
-  },
-  {
-    id: "resources",
-    name: "Employee & Machine Setup",
-    shortName: "Resources",
-    icon: "HR",
-    status: "Bulk employee entry",
-    description:
-      "Register new employees together, import CSVs, and manage factory resources.",
   },
 ];
 
@@ -1187,8 +1196,6 @@ export default function App() {
   if (!user) return <LoginPage onLogin={setUser} />;
   if (activeModule?.id === "production")
     return <ProductionApp onBack={() => setActiveModule(null)} />;
-  if (activeModule?.id === "resources")
-    return <ResourceManagement onBack={() => setActiveModule(null)} />;
   if (activeModule)
     return (
       <ModulePlaceholder
