@@ -8,6 +8,7 @@ from app.api.routes.inventory import router as inventory_router
 from app.api.routes.production import router as production_router
 from app.api.routes.production_ui import router as production_ui_router
 from app.api.routes.optichain import router as optichain_router
+from app.api.routes.resources import router as resources_router
 from app.core.config import settings
 
 app = FastAPI(
@@ -33,6 +34,7 @@ app.include_router(inventory_router, prefix="/api")
 app.include_router(production_router, prefix="/api")
 app.include_router(production_ui_router, prefix="/api")
 app.include_router(optichain_router, prefix="/api")
+app.include_router(resources_router, prefix="/api")
 
 
 @app.get("/health")
