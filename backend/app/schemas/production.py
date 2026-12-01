@@ -23,14 +23,22 @@ class ScheduleResponse(BaseModel):
     updated_sequences: list[dict[str, Any]]
 
 
+class MachineCapacitySchema(BaseModel):
+    machine_id: str = Field(..., min_length=1, max_length=60)
+    production_line: str = Field(..., min_length=1, max_length=60)
+    capacity: float = Field(..., ge=0)
+    availability: float = Field(default=1, ge=0, le=1)
+    status: Literal["operational", "degraded", "disrupted", "unavailable"] = "operational"
+
+
 class ProductionConstraintSchema(BaseModel):
     product_id: str
     material_requirement: float = Field(..., ge=0)
     material_shortage: float = Field(..., ge=0)
     material_availability_flag: bool
-    machine_availability: float = Field(..., ge=0, le=1)
-    operator_skill_factor: float = Field(..., ge=0, le=1)
     production_capacity: float = Field(..., ge=0)
+    machines: list[MachineCapacitySchema] = Field(default_factory=list, max_length=100)
+    machine_availability: float = Field(default=1, ge=0, le=1)
     disruption_flag: bool = False
     priority_level: int = Field(default=1, ge=1, le=5)
 
@@ -43,6 +51,10 @@ class ProductionScheduleSchema(BaseModel):
     due_date: date
     priority_level: int = Field(default=1, ge=1, le=5)
     reschedule_required: bool = False
+    assigned_machine_id: str | None = None
+    available_capacity: float | None = Field(default=None, ge=0)
+    disruption_detected: bool = False
+    capacity_constraint_detected: bool = False
 
 
 class ProductionJobSchema(BaseModel):
