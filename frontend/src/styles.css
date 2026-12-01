@@ -1384,3 +1384,65 @@ select option { color: #31465a; background: #fff; }
   .production-plan-line label:first-of-type { grid-column: auto; }
   .factory-topbar .theme-toggle { width: 30px; height: 30px; flex-basis: 30px; }
 }
+
+.resource-manager { min-height: 100vh; padding: 28px max(24px, calc((100% - 1120px) / 2)) 48px; color: #233750; background: #f4f7fb; }
+.resource-manager-header { margin-bottom: 22px; }
+.resource-back-button { padding: 0; border: 0; color: #39739a; background: transparent; cursor: pointer; font-size: 11px; font-weight: 700; }
+.resource-manager-kicker { display: block; margin-top: 20px; color: #16856f; font-size: 9px; font-weight: 800; letter-spacing: .13em; }
+.resource-manager-header h1 { margin: 7px 0 5px; color: #172d4a; font: 700 28px 'Space Grotesk', sans-serif; }
+.resource-manager-header p { margin: 0; color: #687b91; font-size: 12px; }
+.resource-import-card, .resource-records-card { overflow: hidden; margin-top: 16px; border: 1px solid #e0e7ef; border-radius: 9px; background: #fff; box-shadow: 0 5px 18px #17314e08; }
+.resource-tabs { display: flex; gap: 5px; padding: 0 18px; border-bottom: 1px solid #e8edf2; }
+.resource-tabs button { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; color: #718198; background: transparent; cursor: pointer; font-size: 10px; font-weight: 700; }
+.resource-tabs button.active { border-bottom-color: #159b79; color: #137b62; }
+.resource-tabs button span { color: #8a9ab0; font-size: 9px; }
+.resource-upload-body { padding: 20px; }
+.employee-batch { margin-bottom: 23px; padding: 17px; border: 1px solid #e2eaf0; border-radius: 8px; background: #fbfcfe; }
+.employee-batch-heading, .resource-upload-copy, .resource-preview-heading, .resource-records-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.employee-batch-heading h2, .resource-upload-copy h2, .resource-records-heading h2 { margin: 0; color: #203650; font: 700 14px 'Space Grotesk', sans-serif; }
+.employee-batch-heading p, .resource-upload-copy p, .resource-records-heading p { margin: 5px 0 0; color: #718198; font-size: 10px; line-height: 1.5; }
+.employee-batch-heading > span { flex: 0 0 auto; padding: 6px 9px; border-radius: 14px; color: #147c61; background: #e8f7f0; font-size: 9px; font-weight: 700; }
+.employee-batch-list { display: flex; flex-direction: column; gap: 10px; margin-top: 15px; }
+.employee-entry { position: relative; min-width: 0; margin: 0; padding: 14px; border: 1px solid #e2e8ef; border-radius: 7px; background: #fff; }
+.employee-entry legend { padding: 0 6px; color: #405a74; font-size: 10px; font-weight: 700; }
+.employee-remove-button { position: absolute; top: 9px; right: 12px; padding: 4px 7px; border: 0; border-radius: 4px; color: #a34a4a; background: #fff0ef; cursor: pointer; font-size: 9px; }
+.employee-entry-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.employee-entry-fields label { min-width: 0; display: flex; flex-direction: column; gap: 5px; color: #657990; font-size: 9px; font-weight: 700; }
+.employee-entry-fields input { width: 100%; min-width: 0; height: 35px; padding: 0 9px; border: 1px solid #dce5ed; border-radius: 5px; outline: none; color: #2b4058; background: #fff; font-size: 10px; }
+.employee-entry-fields input:focus { border-color: #57a58f; box-shadow: 0 0 0 2px #14886718; }
+.employee-batch-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; }
+.resource-template-button, .resource-import-button { min-height: 35px; padding: 0 12px; border-radius: 5px; cursor: pointer; font-size: 9px; font-weight: 700; }
+.resource-template-button { border: 1px solid #d4e0e9; color: #42637f; background: #fff; }
+.resource-import-button { border: 1px solid #168d70; color: #fff; background: #168d70; }
+.resource-template-button:disabled, .resource-import-button:disabled { opacity: .6; cursor: wait; }
+.resource-upload-copy { margin-bottom: 13px; }
+.resource-file-picker { min-height: 80px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; border: 1px dashed #c9d6e2; border-radius: 7px; color: #44617b; background: #fafcfe; cursor: pointer; }
+.resource-file-picker input { width: 1px; height: 1px; position: absolute; opacity: 0; }
+.resource-file-picker strong { font-size: 10px; }
+.resource-file-picker span { color: #8291a3; font-size: 9px; }
+.resource-preview { margin-top: 14px; padding: 13px; border: 1px solid #e3eaf0; border-radius: 7px; }
+.resource-preview-heading strong, .resource-preview-heading span { display: block; }
+.resource-preview-heading strong { color: #324c68; font-size: 10px; }
+.resource-preview-heading span { margin-top: 4px; color: #7b8da2; font-size: 9px; }
+.resource-table-scroll { width: 100%; overflow-x: auto; margin-top: 12px; }
+.resource-table-scroll table { width: 100%; border-collapse: collapse; text-align: left; }
+.resource-table-scroll th, .resource-table-scroll td { padding: 9px 10px; border-bottom: 1px solid #edf1f5; color: #52677e; font-size: 9px; white-space: nowrap; }
+.resource-table-scroll th { color: #78889a; background: #f8fafc; font-weight: 700; }
+.resource-table-scroll small { display: block; margin-top: 8px; color: #8291a3; font-size: 9px; }
+.resource-row-errors { max-height: 110px; overflow: auto; margin: 11px 0 0; padding-left: 18px; color: #a64c4c; font-size: 9px; line-height: 1.7; }
+.resource-loading, .resource-error, .resource-success, .resource-storage-note, .resource-empty { margin: 12px 0 0; font-size: 10px; }
+.resource-loading { color: #55748f; }
+.resource-error { color: #a84040; }
+.resource-success { color: #16805f; }
+.resource-storage-note, .resource-empty { color: #7d8da0; }
+.resource-records-card { padding: 17px 20px 20px; }
+.resource-records-heading { margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .resource-manager { padding: 22px 14px 36px; }
+  .resource-upload-body { padding: 14px; }
+  .employee-batch { padding: 12px; }
+  .employee-entry-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employee-batch-actions, .resource-upload-copy, .resource-preview-heading { align-items: stretch; flex-direction: column; }
+  .employee-batch-heading { align-items: flex-start; }
+  .resource-template-button, .resource-import-button { min-height: 38px; }
+}
