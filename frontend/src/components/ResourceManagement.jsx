@@ -108,7 +108,11 @@ const employeeFormFields = [
   ["joining_date", "Joining date", "date"],
 ];
 
-export default function ResourceManagement({ onBack }) {
+export default function ResourceManagement({
+  onBack,
+  backLabel = "← All components",
+  embedded = false,
+}) {
   const [kind, setKind] = useState("employees");
   const [records, setRecords] = useState([]);
   const [employeeDrafts, setEmployeeDrafts] = useState(() => [
@@ -239,10 +243,12 @@ export default function ResourceManagement({ onBack }) {
   }
 
   return (
-    <main className="resource-manager">
+    <section
+      className={`resource-manager${embedded ? " embedded-resource-manager" : ""}`}
+    >
       <header className="resource-manager-header">
         <button type="button" className="resource-back-button" onClick={onBack}>
-          ← All components
+          {backLabel}
         </button>
         <span className="resource-manager-kicker">FACTORY SETUP</span>
         <h1>Employees &amp; machines</h1>
@@ -510,6 +516,6 @@ export default function ResourceManagement({ onBack }) {
           </div>
         )}
       </section>
-    </main>
+    </section>
   );
 }
