@@ -10,7 +10,30 @@ export async function apiRequest(path, options = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`Backend request failed (${response.status} ${response.statusText}).`);
+    const responseText = await response.text();
+    let message = `Backend request failed (${response.status} ${response.statusText}).`;
+    if (responseText) {
+      try {
+        const payload = JSON.parse(responseText);
+        const detail = payload?.detail;
+        if (typeof detail === "string") {
+          message = detail;
+        } else if (Array.isArray(detail)) {
+          message = detail
+            .map((item) => {
+              const location = Array.isArray(item.loc)
+                ? `${item.loc.join(".")}: `
+                : "";
+              return `${location}${item.msg || "Invalid value"}`;
+            })
+            .join("; ");
+        }
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        message = responseText;
+      }
+    }
+    throw new Error(message);
   }
 
   return response.json();
