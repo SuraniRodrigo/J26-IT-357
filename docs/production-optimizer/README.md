@@ -27,6 +27,9 @@ The frontend includes the following screens:
   constraint controls, and apply action.
 - **Schedule:** schedule timeline, change review, execution status, export, and
   rollback controls.
+- **Resources:** Employee & Machine Setup is available inside the Production
+  Optimizer sidebar for employee registration, machine registration, and CSV
+  import.
 
 The UI is implemented under
 [`frontend/src/components/optimizer`](../../frontend/src/components/optimizer/).
@@ -34,6 +37,12 @@ Its current overview, disruption list, scenario history, and recovery-plan
 values are demonstration data. The separate API endpoints described below
 exist, but the current frontend screens are not wired to the `/api/production-ui`
 API.
+
+The separate resource-management screen is implemented in
+[`frontend/src/components/ResourceManagement.jsx`](../../frontend/src/components/ResourceManagement.jsx).
+It uses `/api/resources/{employees|machines}` for listing, CSV preview, and
+bulk import. Resource records currently use process-local in-memory storage
+and are not yet consumed by the production scheduling algorithms.
 
 ## Technical design and algorithms
 
@@ -196,6 +205,13 @@ genetic, or PPO schedulers.
 
 ### Backend
 
+- [`frontend/src/components/ResourceManagement.jsx`](../../frontend/src/components/ResourceManagement.jsx)
+  - companion UI for registering employees and machines and importing resource
+    records from CSV.
+- [`backend/app/api/routes/resources.py`](../../backend/app/api/routes/resources.py)
+  - employee and machine list, CSV preview, and bulk-import endpoints.
+- [`backend/app/services/resources_service.py`](../../backend/app/services/resources_service.py)
+  - validates and stores employee and machine records in process memory.
 - [`backend/app/api/routes/production.py`](../../backend/app/api/routes/production.py)
   - production optimization, CP-SAT schedule, genetic schedule, and disruption
     recalculation routes.
@@ -263,6 +279,21 @@ The Production UI API currently uses process-local in-memory demo state. Data
 resets on backend restart and is not shared across multiple backend worker
 processes. Its recovery proposals use demonstration calculations; they are not
 a persisted factory schedule or a connection to live factory telemetry.
+
+### Employee and machine resource APIs
+
+The existing companion resource module exposes:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/resources/employees` or `/api/resources/machines` | List employee or machine records. |
+| `POST` | `/api/resources/{kind}/preview` | Validate a CSV upload and return valid rows and row-level errors without importing. |
+| `POST` | `/api/resources/{kind}/import` | Validate and bulk-import employee or machine records. |
+
+Here, `kind` is `employees` or `machines`. Resource records are stored in
+process memory. Employee skill, shift, and availability fields and machine
+capacity, status, and maintenance fields are not yet connected to scheduler
+constraints or live schedule decisions.
 
 ## Running locally
 
@@ -364,6 +395,18 @@ deployed AI-agent functionality.
   congestion data as additional risk signals for disruption forecasting.
   External data would need reliable sources, validation, and safeguards against
   stale or inaccurate inputs.
+
+### 4. Connect employee and machine resources to scheduling
+
+Employee & Machine Setup is now available inside the Production Optimizer as
+the **Resources** sidebar feature. It supports employee registration and
+employee/machine CSV import. Resource records currently remain in memory and
+are not consumed by the scheduling algorithms.
+
+Future work is to persist these records and connect them to scheduling.
+Employee skills, shifts, and availability could inform worker assignments;
+machine capacity, operational status, and maintenance schedules could inform
+resource availability and feasible schedule generation.
 
 Delivery prerequisites include persistent storage, integration and model
 evaluation, role-based approval, audit history, and safe fallbacks before
