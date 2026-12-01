@@ -6,6 +6,7 @@ import ProductionPlanModal from "./components/optimizer/ProductionPlanModal";
 import RecoveryPlan from "./components/optimizer/RecoveryPlan";
 import ScheduleDashboard from "./components/optimizer/ScheduleDashboard";
 import SimulationDashboard from "./components/optimizer/SimulationDashboard";
+import ResourceManagement from "./components/ResourceManagement";
 import { recalculateSchedule } from "./services/productionService";
 import "./styles.css";
 
@@ -1066,6 +1067,15 @@ const modules = [
     description:
       "Monitor lines, diagnose disruptions, and regenerate schedules.",
   },
+  {
+    id: "resources",
+    name: "Employee & Machine Setup",
+    shortName: "Resources",
+    icon: "HR",
+    status: "Bulk employee entry",
+    description:
+      "Register new employees together, import CSVs, and manage factory resources.",
+  },
 ];
 
 function LoginPage({ onLogin }) {
@@ -1177,6 +1187,8 @@ export default function App() {
   if (!user) return <LoginPage onLogin={setUser} />;
   if (activeModule?.id === "production")
     return <ProductionApp onBack={() => setActiveModule(null)} />;
+  if (activeModule?.id === "resources")
+    return <ResourceManagement onBack={() => setActiveModule(null)} />;
   if (activeModule)
     return (
       <ModulePlaceholder
