@@ -1386,6 +1386,7 @@ select option { color: #31465a; background: #fff; }
 }
 
 .resource-manager { min-height: 100vh; padding: 28px max(24px, calc((100% - 1120px) / 2)) 48px; color: #233750; background: #f4f7fb; }
+.embedded-resource-manager { min-height: calc(100vh - 56px); padding: 4px 0 24px; }
 .resource-manager-header { margin-bottom: 22px; }
 .resource-back-button { padding: 0; border: 0; color: #39739a; background: transparent; cursor: pointer; font-size: 11px; font-weight: 700; }
 .resource-manager-kicker { display: block; margin-top: 20px; color: #16856f; font-size: 9px; font-weight: 800; letter-spacing: .13em; }
