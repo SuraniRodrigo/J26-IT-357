@@ -109,14 +109,47 @@ def optimize_production(request: ProductionConstraintSchema) -> list[ProductionS
     if not request.material_availability_flag:
         material_availability = 0.0
 
+    if request.machines:
+        machine_capacities = [
+            (
+                machine,
+                0.0
+                if machine.status in {"disrupted", "unavailable"}
+                else machine.capacity * machine.availability,
+            )
+            for machine in request.machines
+        ]
+        line_capacities: dict[str, float] = {}
+        for machine, capacity in machine_capacities:
+            line_capacities[machine.production_line] = (
+                line_capacities.get(machine.production_line, 0.0) + capacity
+            )
+        production_line = max(line_capacities, key=line_capacities.get)
+        available_capacity = line_capacities[production_line]
+        assigned_machine = max(
+            (
+                (machine, capacity)
+                for machine, capacity in machine_capacities
+                if machine.production_line == production_line
+            ),
+            key=lambda item: item[1],
+        )[0]
+        machine_disruption = any(
+            machine.status != "operational" or machine.availability < 1
+            for machine, _ in machine_capacities
+        )
+    else:
+        assigned_machine = None
+        available_capacity = request.production_capacity * request.machine_availability
+        production_line = max(_LINE_CAPACITY, key=_LINE_CAPACITY.get)
+        machine_disruption = request.machine_availability < 1
+
     planned_quantity = round(
-        request.production_capacity
-        * request.machine_availability
-        * request.operator_skill_factor
-        * material_availability,
+        min(request.production_capacity, available_capacity) * material_availability,
         2,
     )
-    production_line = max(_LINE_CAPACITY, key=_LINE_CAPACITY.get)
+    disruption_detected = request.disruption_flag or machine_disruption
+    capacity_constraint_detected = available_capacity < request.production_capacity
 
     return [
         ProductionScheduleSchema(
@@ -127,10 +160,15 @@ def optimize_production(request: ProductionConstraintSchema) -> list[ProductionS
             due_date=date.today() + timedelta(days=1),
             priority_level=request.priority_level,
             reschedule_required=(
-                request.disruption_flag
+                disruption_detected
                 or request.material_shortage > 0
-                or request.machine_availability < 1
-                or request.operator_skill_factor < 1
+                or capacity_constraint_detected
             ),
+            assigned_machine_id=(
+                assigned_machine.machine_id if assigned_machine else None
+            ),
+            available_capacity=round(available_capacity, 2),
+            disruption_detected=disruption_detected,
+            capacity_constraint_detected=capacity_constraint_detected,
         )
     ]
