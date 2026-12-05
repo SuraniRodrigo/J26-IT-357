@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { downloadSupplyRiskReport, getWeatherRouteRisk, predictSupplyRisk } from '../../services/supplyService';
+import { downloadSupplyRiskReport, getSupplyHistory, getWeatherRouteRisk, predictSupplyRisk } from '../../services/supplyService';
 
 export default function SupplyDisruptionView() {
   const [filterMode, setFilterMode] = useState('all'); // 'all' or 'highRisk'
@@ -25,6 +25,26 @@ export default function SupplyDisruptionView() {
   const [weatherRisk, setWeatherRisk] = useState(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
   const [weatherError, setWeatherError] = useState('');
+  const [historyItems, setHistoryItems] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+
+  async function fetchHistory() {
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const rows = await getSupplyHistory(5);
+      setHistoryItems(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setHistoryError('Unable to load recent evaluations. Backend may be offline.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchHistory();
+  }, []);
 
   useEffect(() => {
     async function fetchWeather() {
@@ -90,6 +110,7 @@ export default function SupplyDisruptionView() {
         order_region: predictionInput.order_region,
       });
       setPrediction(result);
+      fetchHistory();
     } catch (error) {
       setPrediction(null);
       setPredictionError(
@@ -127,6 +148,33 @@ export default function SupplyDisruptionView() {
   const filteredNodes = filterMode === 'highRisk' 
     ? nodes.filter(n => n.risk === 'high') 
     : nodes;
+
+  const weatherPorts = weatherRisk?.ports ?? [];
+  const highRiskPortsCount = weatherRisk
+    ? weatherPorts.filter(
+        (port) =>
+          port.status_badge === 'DISRUPTED' || (Number(port.typhoon_monsoon_risk_score) || 0) >= 60,
+      ).length
+    : null;
+  const avgPortDelayHours =
+    weatherPorts.length > 0
+      ? Math.round(
+          weatherPorts.reduce((sum, port) => sum + (Number(port.estimated_delay_hours) || 0), 0) /
+            weatherPorts.length,
+        )
+      : null;
+
+  function formatEvalTimestamp(value) {
+    if (!value) return '--';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    return parsed.toLocaleString([], {
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
 
   return (
     <div style={styles.container} className="animate-fade-in">
@@ -685,7 +733,9 @@ export default function SupplyDisruptionView() {
                 <span style={{ color: '#ef4444', marginRight: '6px' }}>▲</span>
                 <div>
                   <div style={styles.chipLabel}>HIGH RISK NODES</div>
-                  <div style={styles.chipValue}>4</div>
+                  <div style={styles.chipValue}>
+                    {highRiskPortsCount !== null ? highRiskPortsCount : '--'}
+                  </div>
                 </div>
               </div>
 
@@ -693,7 +743,10 @@ export default function SupplyDisruptionView() {
                 <span style={{ color: '#f59e0b', marginRight: '6px' }}>◷</span>
                 <div>
                   <div style={styles.chipLabel}>AVG DELAY PREDICTED</div>
-                  <div style={styles.chipValue}>48 <span style={{ fontSize: '11px', fontWeight: 400 }}>hrs</span></div>
+                  <div style={styles.chipValue}>
+                    {avgPortDelayHours !== null ? avgPortDelayHours : '--'}{' '}
+                    <span style={{ fontSize: '11px', fontWeight: 400 }}>hrs</span>
+                  </div>
                 </div>
               </div>
 
@@ -752,8 +805,102 @@ export default function SupplyDisruptionView() {
                 </div>
               </div>
             </div>
+
+            {/* Hybrid Risk Scoring Rules Breakdown */}
+            <div style={styles.rulesBreakdownBox}>
+              <div style={styles.rulesHeader}>HYBRID RISK SCORING RULES</div>
+              <div style={styles.rulesRow}>
+                <span style={styles.rulesRowLabel}>Risk Bands</span>
+                <div style={styles.rulesPills}>
+                  <span style={{ ...styles.ruleBandPill, ...styles.risklow }}>Low (&lt;35%)</span>
+                  <span style={{ ...styles.ruleBandPill, ...styles.riskmedium }}>Medium (35-69%)</span>
+                  <span style={{ ...styles.ruleBandPill, ...styles.riskhigh }}>High (&gt;=70%)</span>
+                </div>
+              </div>
+              <div style={styles.rulesDivider} />
+              <div style={styles.rulesRow}>
+                <span style={styles.rulesRowLabel}>Active Multipliers</span>
+                <div style={styles.rulesMultipliers}>
+                  <span style={styles.ruleMultiplierItem}>Delay Penalty (+18.5% / day)</span>
+                  <span style={styles.ruleMultiplierSep}>|</span>
+                  <span style={styles.ruleMultiplierItem}>Sri Lanka Monsoon (+20% in May, Jun, Oct, Nov)</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
+      </div>
+
+      {/* Recent Risk Evaluations Table */}
+      <div style={styles.historyCard}>
+        <div style={styles.historyHeader}>
+          <div>
+            <h2 style={styles.historyTitle}>Recent Risk Evaluations</h2>
+            <p style={styles.historySubtitle}>Latest 5 supplier &amp; shipment disruption predictions logged in the audit ledger.</p>
+          </div>
+          <span style={styles.historyCountBadge}>
+            {historyLoading ? 'Syncing…' : `Showing ${historyItems.length} recent`}
+          </span>
+        </div>
+
+        {historyError ? (
+          <div role="alert" style={styles.weatherErrorBanner}>{historyError}</div>
+        ) : historyLoading && historyItems.length === 0 ? (
+          <div style={styles.historyEmptyState}>Loading recent risk evaluations…</div>
+        ) : historyItems.length === 0 ? (
+          <div style={styles.historyEmptyState}>No risk evaluations recorded yet. Run a prediction above to populate history.</div>
+        ) : (
+          <div style={styles.historyTableWrapper}>
+            <table style={styles.historyTable}>
+              <thead>
+                <tr style={styles.historyHeadRow}>
+                  <th style={styles.historyTh}>SUPPLIER / PRODUCT</th>
+                  <th style={styles.historyTh}>RISK SCORE</th>
+                  <th style={styles.historyTh}>TRUST SCORE</th>
+                  <th style={styles.historyTh}>RISK LEVEL</th>
+                  <th style={{ ...styles.historyTh, textAlign: 'right' }}>TIMESTAMP</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyItems.map((item) => {
+                  const riskPct = item.risk_score != null
+                    ? Number(item.risk_score)
+                    : Number(item.disruption_probability ?? 0) * 100;
+                  const trustPct = item.trust_score != null
+                    ? Number(item.trust_score)
+                    : Math.max(0, 100 - riskPct);
+                  const level = (item.risk_level || 'low').toLowerCase();
+                  const levelColor = level === 'high' ? '#f87171' : level === 'medium' ? '#fbbf24' : '#34d399';
+                  const supplierLabel = item.supplier_name || item.supplier_id || 'Unknown Supplier';
+                  const productLabel = item.product_name || item.vendor_id || 'Unknown Product';
+
+                  return (
+                    <tr key={item.id} style={styles.historyRow}>
+                      <td style={styles.historyTd}>
+                        <div style={styles.historySupplier}>{supplierLabel}</div>
+                        <div style={styles.historyProduct}>{productLabel}</div>
+                      </td>
+                      <td style={{ ...styles.historyTd, fontWeight: 700, color: levelColor }}>
+                        {riskPct.toFixed(1)}%
+                      </td>
+                      <td style={{ ...styles.historyTd, fontWeight: 600, color: '#38bdf8' }}>
+                        {trustPct.toFixed(1)} <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 400 }}>/ 100</span>
+                      </td>
+                      <td style={styles.historyTd}>
+                        <span style={{ ...styles.riskBadge, ...styles[`risk${level}`], display: 'inline-block', padding: '3px 8px' }}>
+                          {level.toUpperCase()}
+                        </span>
+                      </td>
+                      <td style={{ ...styles.historyTd, textAlign: 'right', color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '11px' }}>
+                        {formatEvalTimestamp(item.created_at)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Bottom Section: Supplier Risk Audit Report Export */}
@@ -1618,6 +1765,7 @@ const styles = {
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
+    gap: '12px',
   },
   urgentBadge: {
     background: 'rgba(239, 68, 68, 0.15)',
@@ -1663,6 +1811,142 @@ const styles = {
     fontSize: '11px',
     color: 'var(--text-muted)',
     lineHeight: 1.4,
+  },
+  rulesBreakdownBox: {
+    marginTop: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+    background: 'var(--bg-card-hover)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '10px',
+    padding: '14px',
+  },
+  rulesHeader: {
+    fontSize: '10px',
+    fontWeight: 700,
+    letterSpacing: '0.07em',
+    color: 'var(--text-dim)',
+  },
+  rulesRow: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+  },
+  rulesRowLabel: {
+    fontSize: '11px',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+  },
+  rulesPills: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '6px',
+  },
+  ruleBandPill: {
+    borderRadius: '5px',
+    padding: '3px 8px',
+    fontSize: '10px',
+    fontWeight: 700,
+  },
+  rulesDivider: {
+    height: '1px',
+    background: 'var(--border-subtle)',
+  },
+  rulesMultipliers: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '6px',
+    fontSize: '11px',
+    color: 'var(--text-main)',
+  },
+  ruleMultiplierItem: {
+    fontWeight: 500,
+  },
+  ruleMultiplierSep: {
+    color: 'var(--text-dim)',
+  },
+  historyCard: {
+    background: 'var(--bg-card)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '16px',
+    padding: '24px',
+  },
+  historyHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    flexWrap: 'wrap',
+    marginBottom: '16px',
+  },
+  historyTitle: {
+    fontSize: '16px',
+    fontWeight: 700,
+    fontFamily: 'Outfit, sans-serif',
+    color: 'var(--text-main)',
+  },
+  historySubtitle: {
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    marginTop: '3px',
+  },
+  historyCountBadge: {
+    fontSize: '11px',
+    fontWeight: 600,
+    color: '#38bdf8',
+    background: 'rgba(56, 189, 248, 0.1)',
+    border: '1px solid rgba(56, 189, 248, 0.25)',
+    borderRadius: '6px',
+    padding: '4px 10px',
+  },
+  historyTableWrapper: {
+    width: '100%',
+    overflowX: 'auto',
+  },
+  historyTable: {
+    width: '100%',
+    borderCollapse: 'collapse',
+  },
+  historyHeadRow: {
+    borderBottom: '1px solid var(--border-subtle)',
+  },
+  historyTh: {
+    textAlign: 'left',
+    padding: '10px 12px',
+    fontSize: '10px',
+    fontWeight: 700,
+    letterSpacing: '0.07em',
+    color: 'var(--text-dim)',
+  },
+  historyRow: {
+    borderBottom: '1px solid var(--border-subtle)',
+  },
+  historyTd: {
+    padding: '11px 12px',
+    fontSize: '12px',
+    color: 'var(--text-main)',
+    verticalAlign: 'middle',
+  },
+  historySupplier: {
+    fontWeight: 600,
+    color: 'var(--text-main)',
+    fontSize: '12px',
+  },
+  historyProduct: {
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    marginTop: '2px',
+  },
+  historyEmptyState: {
+    padding: '20px',
+    textAlign: 'center',
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    background: 'var(--bg-card-hover)',
+    borderRadius: '10px',
+    border: '1px solid var(--border-subtle)',
   },
   frameworkCard: {
     background: 'var(--bg-card)',

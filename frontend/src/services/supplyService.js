@@ -17,6 +17,10 @@ export async function getWeatherRouteRisk() {
   return apiRequest('/api/supply/weather-risk');
 }
 
+export async function getSupplyHistory(limit = 5) {
+  return apiRequest(`/api/supply/history?limit=${limit}`);
+}
+
 /**
  * Download the supplier risk report in the requested format.
  * @param {'csv'|'pdf'} format - Export format. Defaults to 'csv'.
