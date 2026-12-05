@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { downloadSupplyRiskReport, getSupplyHistory, getWeatherRouteRisk, predictSupplyRisk } from '../../services/supplyService';
 
-export default function SupplyDisruptionView() {
+export default function SupplyDisruptionView({ onNavigate }) {
   const [filterMode, setFilterMode] = useState('all'); // 'all' or 'highRisk'
   const [selectedNode, setSelectedNode] = useState(null);
   const [predictionInput, setPredictionInput] = useState({
@@ -641,6 +641,19 @@ export default function SupplyDisruptionView() {
                     ? 'Disruption probability exceeds 50% threshold. Alert sent to Inventory Guardian.'
                     : 'Shipment risk within standard operating limits. No line stoppage expected.'}
                 </div>
+                {(prediction.early_warning_alert || (prediction.risk_score ?? prediction.disruption_probability_percent ?? 0) >= 50) && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate && onNavigate('inventory')}
+                    style={styles.inventoryCtaBtn}
+                  >
+                    <span>View +35% Safety Stock Impact in Smart Inventory</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                      <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1575,6 +1588,23 @@ const styles = {
     height: '10px',
     borderRadius: '50%',
     flexShrink: 0,
+  },
+  inventoryCtaBtn: {
+    marginTop: '10px',
+    width: '100%',
+    padding: '8px 12px',
+    borderRadius: '8px',
+    border: '1px solid rgba(239, 68, 68, 0.45)',
+    background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(185, 28, 28, 0.28) 100%)',
+    color: '#fecaca',
+    fontSize: '11px',
+    fontWeight: 700,
+    cursor: 'pointer',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '8px',
+    transition: 'all 0.2s ease',
   },
   riskBadge: {
     borderRadius: '6px',

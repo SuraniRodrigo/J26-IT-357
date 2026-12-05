@@ -45,7 +45,7 @@ export default function App() {
       case 'demand':
         return <DemandForecastingView />;
       case 'supply':
-        return <SupplyDisruptionView />;
+        return <SupplyDisruptionView onNavigate={setActiveTab} />;
       case 'production':
         return <ProductionOptimizationView />;
       case 'inventory':
