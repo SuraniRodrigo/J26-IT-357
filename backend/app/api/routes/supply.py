@@ -5,13 +5,15 @@ import random
 from datetime import datetime, timezone
 from typing import Sequence
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database.models import SupplyRiskRecord
 from app.database.session import get_db
 from app.repositories.supply_repository import SupplyRepository
 from app.schemas.supply import (
+    BatchSupplyPredictionItem,
+    BatchSupplyPredictionResponse,
     LatestSupplyRiskResponse,
     PortWeatherRisk,
     RouteWeatherRiskResponse,
@@ -527,4 +529,146 @@ def supply_weather_risk() -> RouteWeatherRiskResponse:
         generated_at=now_utc,
         overall_risk_level=overall,
         ports=ports,
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /supply/batch-template & POST /supply/predict-csv
+# ---------------------------------------------------------------------------
+
+_BATCH_CSV_HEADERS = [
+    "product_name",
+    "category_name",
+    "supplier_name",
+    "year",
+    "month",
+    "scheduled_shipping_days",
+    "expected_delay_days",
+    "shipping_mode",
+    "order_region",
+]
+
+_SAMPLE_PO_ROWS = [
+    ["Organic Cotton Denim Fabric", "Knitted Fabric", "TexLanka Mills", 2026, 2, 4, 0, "First Class", "Western Europe"],
+    ["Recycled Polyester Yarn", "Yarn & Fibers", "Pacific Denim Co", 2026, 3, 4, 1, "Standard Class", "Eastern Asia"],
+    ["Blended Knit Fabric", "Woven Fabric", "South Asia Textiles", 2026, 5, 4, 2, "Standard Class", "South Asia"],
+    ["Heavyweight Canvas", "Woven Fabric", "Global Trims Ltd", 2026, 6, 4, 4, "Second Class", "Southeast Asia"],
+    ["Organic Cotton Denim Fabric", "Knitted Fabric", "TexLanka Mills", 2026, 10, 4, 5, "Standard Class", "Western Europe"],
+    ["Blended Knit Fabric", "Trims & Accessories", "South Asia Textiles", 2026, 11, 4, 6, "Second Class", "South Asia"],
+]
+
+
+@router.get("/supply/batch-template")
+def supply_batch_template() -> Response:
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(_BATCH_CSV_HEADERS)
+    for row in _SAMPLE_PO_ROWS:
+        writer.writerow(row)
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="sample_po_shipments.csv"'
+        },
+    )
+
+
+@router.post("/supply/predict-csv", response_model=BatchSupplyPredictionResponse)
+async def supply_predict_csv(
+    file: UploadFile = File(...),
+) -> BatchSupplyPredictionResponse:
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded CSV file is empty.",
+        )
+
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file must be UTF-8 encoded.",
+        ) from exc
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file is missing a header row.",
+        )
+
+    normalized_headers = {h.strip() for h in reader.fieldnames if h}
+    missing_cols = [col for col in _BATCH_CSV_HEADERS if col not in normalized_headers]
+    if missing_cols:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"CSV is missing required columns: {', '.join(missing_cols)}",
+        )
+
+    results: list[BatchSupplyPredictionItem] = []
+    for idx, row in enumerate(reader, start=1):
+        if not any(str(v or "").strip() for v in row.values()):
+            continue
+        try:
+            req = SupplyPredictionRequest(
+                product_name=str(row["product_name"]).strip(),
+                category_name=str(row["category_name"]).strip(),
+                supplier_name=str(row["supplier_name"]).strip(),
+                year=int(str(row["year"]).strip()),
+                month=int(str(row["month"]).strip()),
+                scheduled_shipping_days=int(str(row["scheduled_shipping_days"]).strip()),
+                expected_delay_days=int(str(row["expected_delay_days"]).strip()),
+                shipping_mode=str(row["shipping_mode"]).strip(),
+                order_region=str(row["order_region"]).strip(),
+            )
+            pred = predict_supply_risk(req)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid data at CSV row {idx}: {exc}",
+            ) from exc
+
+        results.append(
+            BatchSupplyPredictionItem(
+                row_number=idx,
+                product_name=pred.product_name,
+                supplier_name=pred.supplier_name,
+                year=pred.year or req.year,
+                month=pred.month or req.month,
+                shipping_mode=req.shipping_mode,
+                order_region=req.order_region,
+                expected_delay_days=req.expected_delay_days,
+                risk_score=pred.risk_score,
+                trust_score=pred.trust_score,
+                risk_level=pred.risk_level,
+                early_warning_alert=pred.early_warning_alert,
+                recommended_action=pred.recommended_action,
+            )
+        )
+
+    if not results:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file contains no data rows.",
+        )
+
+    results.sort(key=lambda item: item.risk_score, reverse=True)
+    total = len(results)
+    high_cnt = sum(1 for r in results if r.risk_level == "high")
+    med_cnt = sum(1 for r in results if r.risk_level == "medium")
+    low_cnt = sum(1 for r in results if r.risk_level == "low")
+    early_cnt = sum(1 for r in results if r.early_warning_alert)
+    avg_risk = round(sum(r.risk_score for r in results) / total, 2)
+
+    return BatchSupplyPredictionResponse(
+        total_shipments=total,
+        high_risk_count=high_cnt,
+        medium_risk_count=med_cnt,
+        low_risk_count=low_cnt,
+        early_warnings_triggered=early_cnt,
+        average_risk_score=avg_risk,
+        results=results,
     )

@@ -155,3 +155,27 @@ def test_supply_latest_risk_endpoint():
     assert 'expected_delay_days' in data
 
 
+def test_supply_batch_template_endpoint():
+    response = client.get('/api/supply/batch-template')
+    assert response.status_code == 200
+    assert 'text/csv' in response.headers['content-type']
+    assert 'sample_po_shipments.csv' in response.headers.get('content-disposition', '')
+    lines = [line for line in response.text.strip().splitlines() if line]
+    assert len(lines) == 7  # 1 header + 6 sample POs
+    assert 'product_name,category_name,supplier_name' in lines[0]
+
+
+def test_supply_predict_csv_endpoint():
+    template_res = client.get('/api/supply/batch-template')
+    assert template_res.status_code == 200
+    files = {'file': ('sample_po_shipments.csv', template_res.content, 'text/csv')}
+    response = client.post('/api/supply/predict-csv', files=files)
+    assert response.status_code == 200
+    data = response.json()
+    assert data['total_shipments'] == 6
+    assert len(data['results']) == 6
+    scores = [item['risk_score'] for item in data['results']]
+    assert scores == sorted(scores, reverse=True)
+    assert data['high_risk_count'] + data['medium_risk_count'] + data['low_risk_count'] == 6
+
+

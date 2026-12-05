@@ -150,3 +150,29 @@ class RouteWeatherRiskResponse(BaseModel):
     generated_at: datetime
     overall_risk_level: str = Field(description="Worst-case level across all ports: LOW / MEDIUM / HIGH")
     ports: list[PortWeatherRisk]
+
+
+class BatchSupplyPredictionItem(BaseModel):
+    row_number: int
+    product_name: str
+    supplier_name: str
+    year: int
+    month: int
+    shipping_mode: str
+    order_region: str
+    expected_delay_days: int
+    risk_score: float = Field(ge=0, le=100)
+    trust_score: float = Field(ge=0, le=100)
+    risk_level: str
+    early_warning_alert: bool
+    recommended_action: str | None = None
+
+
+class BatchSupplyPredictionResponse(BaseModel):
+    total_shipments: int
+    high_risk_count: int
+    medium_risk_count: int
+    low_risk_count: int
+    early_warnings_triggered: int
+    average_risk_score: float
+    results: list[BatchSupplyPredictionItem]

@@ -40,3 +40,39 @@ export async function downloadSupplyRiskReport(format = 'csv') {
   link.remove();
   window.URL.revokeObjectURL(downloadUrl);
 }
+
+export async function downloadBatchCsvTemplate() {
+  const response = await fetch(`${API_BASE_URL}/api/supply/batch-template`);
+  if (!response.ok) {
+    throw new Error(`Template download failed: ${response.status}`);
+  }
+  const blob = await response.blob();
+  const downloadUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.setAttribute('download', 'sample_po_shipments.csv');
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(downloadUrl);
+}
+
+export async function uploadBatchSupplyCsv(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/api/supply/predict-csv`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!response.ok) {
+    let detail = `Batch evaluation failed: ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (errJson?.detail) detail = errJson.detail;
+    } catch (_) {
+      // ignore non-JSON error
+    }
+    throw new Error(detail);
+  }
+  return response.json();
+}

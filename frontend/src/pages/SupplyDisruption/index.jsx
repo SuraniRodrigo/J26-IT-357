@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { downloadSupplyRiskReport, getSupplyHistory, getWeatherRouteRisk, predictSupplyRisk } from '../../services/supplyService';
+import { downloadBatchCsvTemplate, downloadSupplyRiskReport, getSupplyHistory, getWeatherRouteRisk, predictSupplyRisk, uploadBatchSupplyCsv } from '../../services/supplyService';
 
 const DEFAULT_PREDICTION_INPUT = {
   product_name: 'Organic Cotton Denim Fabric',
@@ -31,6 +31,11 @@ export default function SupplyDisruptionView({ onNavigate }) {
   const [historyItems, setHistoryItems] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState('');
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [batchError, setBatchError] = useState('');
+  const [batchResult, setBatchResult] = useState(null);
+  const [batchFileName, setBatchFileName] = useState('');
 
   async function fetchHistory() {
     setHistoryLoading(true);
@@ -68,11 +73,42 @@ export default function SupplyDisruptionView({ onNavigate }) {
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = isExportModalOpen ? 'hidden' : 'unset';
+    document.body.style.overflow = isExportModalOpen || isBatchModalOpen ? 'hidden' : 'unset';
     return () => {
       document.body.style.overflow = 'unset';
     };
-  }, [isExportModalOpen]);
+  }, [isExportModalOpen, isBatchModalOpen]);
+
+  async function handleBatchTemplateDownload() {
+    setBatchError('');
+    try {
+      await downloadBatchCsvTemplate();
+    } catch (error) {
+      setBatchError(
+        error instanceof Error ? error.message : 'Unable to download sample PO CSV.'
+      );
+    }
+  }
+
+  async function handleBatchFileChange(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBatchFileName(file.name);
+    setBatchLoading(true);
+    setBatchError('');
+    try {
+      const data = await uploadBatchSupplyCsv(file);
+      setBatchResult(data);
+    } catch (error) {
+      setBatchResult(null);
+      setBatchError(
+        error instanceof Error ? error.message : 'Batch CSV evaluation failed.'
+      );
+    } finally {
+      setBatchLoading(false);
+      event.target.value = '';
+    }
+  }
 
   function handleExportReport() {
     setIsExportModalOpen(true);
@@ -271,18 +307,32 @@ export default function SupplyDisruptionView({ onNavigate }) {
               Continuous evaluation of supplier reliability, transit variances, and seasonal weather disruptions.
             </p>
           </div>
-          {prediction && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {prediction.seasonal_risk_applied && (
-                <span style={styles.monsoonBadge}>
-                  Monsoon Multiplier Active
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setIsBatchModalOpen(true)}
+              style={styles.batchTriggerBtn}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Batch PO CSV Evaluator</span>
+            </button>
+            {prediction && (
+              <>
+                {prediction.seasonal_risk_applied && (
+                  <span style={styles.monsoonBadge}>
+                    Monsoon Multiplier Active
+                  </span>
+                )}
+                <span style={{ ...styles.riskBadge, ...styles[`risk${prediction.risk_level}`] }}>
+                  {prediction.risk_level.toUpperCase()} RISK
                 </span>
-              )}
-              <span style={{ ...styles.riskBadge, ...styles[`risk${prediction.risk_level}`] }}>
-                {prediction.risk_level.toUpperCase()} RISK
-              </span>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* Quick Presets for Demo */}
@@ -1344,6 +1394,160 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   Download {exportFormat.toUpperCase()} Report
                 </button>
               </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ── Batch PO CSV Evaluator Modal ── */}
+      {isBatchModalOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="batch-modal-title"
+            style={styles.modalOverlay}
+            onClick={(e) => { if (e.target === e.currentTarget) setIsBatchModalOpen(false); }}
+          >
+            <div style={styles.batchModalPanel}>
+              <div style={styles.modalHeader}>
+                <div>
+                  <div style={styles.modalTitle} id="batch-modal-title">
+                    Batch PO CSV Evaluator
+                  </div>
+                  <div style={styles.modalSubtitle}>
+                    Upload a CSV of purchase order shipments to score and prioritize disruption risks in bulk.
+                  </div>
+                </div>
+                <button
+                  aria-label="Close batch evaluator modal"
+                  onClick={() => setIsBatchModalOpen(false)}
+                  style={styles.modalClose}
+                  className="modal-close-btn"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={styles.batchControlsRow}>
+                <button
+                  type="button"
+                  onClick={handleBatchTemplateDownload}
+                  style={styles.batchTemplateBtn}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span>Download Sample PO CSV</span>
+                </button>
+
+                <label style={styles.batchUploadLabel}>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleBatchFileChange}
+                    disabled={batchLoading}
+                    style={{ display: 'none' }}
+                  />
+                  {batchLoading ? (
+                    <>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="spin-active" style={{ flexShrink: 0 }}>
+                        <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                      </svg>
+                      <span>Evaluating POs...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                      </svg>
+                      <span>{batchFileName ? `Upload Another CSV (${batchFileName})` : 'Upload PO Shipments CSV'}</span>
+                    </>
+                  )}
+                </label>
+              </div>
+
+              {batchError && (
+                <div role="alert" style={styles.predictionError}>{batchError}</div>
+              )}
+
+              {batchResult && (
+                <div style={styles.batchResultsContainer}>
+                  <div style={styles.batchKpiRow}>
+                    <div style={styles.batchKpiChip}>
+                      <span style={styles.batchKpiLabel}>TOTAL POs</span>
+                      <strong style={styles.batchKpiValue}>{batchResult.total_shipments}</strong>
+                    </div>
+                    <div style={styles.batchKpiChip}>
+                      <span style={styles.batchKpiLabel}>HIGH RISK</span>
+                      <strong style={{ ...styles.batchKpiValue, color: '#f87171' }}>{batchResult.high_risk_count}</strong>
+                    </div>
+                    <div style={styles.batchKpiChip}>
+                      <span style={styles.batchKpiLabel}>MEDIUM RISK</span>
+                      <strong style={{ ...styles.batchKpiValue, color: '#fbbf24' }}>{batchResult.medium_risk_count}</strong>
+                    </div>
+                    <div style={styles.batchKpiChip}>
+                      <span style={styles.batchKpiLabel}>LOW RISK</span>
+                      <strong style={{ ...styles.batchKpiValue, color: '#34d399' }}>{batchResult.low_risk_count}</strong>
+                    </div>
+                    <div style={styles.batchKpiChip}>
+                      <span style={styles.batchKpiLabel}>AVG RISK SCORE</span>
+                      <strong style={{ ...styles.batchKpiValue, color: '#38bdf8' }}>{batchResult.average_risk_score.toFixed(1)}%</strong>
+                    </div>
+                  </div>
+
+                  <div style={styles.batchTableWrapper}>
+                    <table style={styles.historyTable}>
+                      <thead>
+                        <tr style={styles.historyHeadRow}>
+                          <th style={styles.historyTh}>PRODUCT</th>
+                          <th style={styles.historyTh}>SUPPLIER</th>
+                          <th style={styles.historyTh}>PERIOD</th>
+                          <th style={styles.historyTh}>MODE</th>
+                          <th style={styles.historyTh}>DELAY</th>
+                          <th style={styles.historyTh}>RISK</th>
+                          <th style={styles.historyTh}>TRUST</th>
+                          <th style={styles.historyTh}>LEVEL</th>
+                          <th style={styles.historyTh}>RECOMMENDED MITIGATION</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {batchResult.results.map((row) => {
+                          const lvl = (row.risk_level || 'low').toLowerCase();
+                          const lvlColor = lvl === 'high' ? '#f87171' : lvl === 'medium' ? '#fbbf24' : '#34d399';
+                          return (
+                            <tr key={row.row_number} style={styles.historyRow}>
+                              <td style={{ ...styles.historyTd, fontWeight: 600 }}>{row.product_name}</td>
+                              <td style={styles.historyTd}>{row.supplier_name}</td>
+                              <td style={styles.historyTd}>{String(row.month).padStart(2, '0')}/{row.year}</td>
+                              <td style={styles.historyTd}>{row.shipping_mode}</td>
+                              <td style={styles.historyTd}>+{row.expected_delay_days}d</td>
+                              <td style={{ ...styles.historyTd, fontWeight: 700, color: lvlColor, fontVariantNumeric: 'tabular-nums' }}>
+                                {row.risk_score.toFixed(1)}%
+                              </td>
+                              <td style={{ ...styles.historyTd, color: '#38bdf8', fontVariantNumeric: 'tabular-nums' }}>
+                                {row.trust_score.toFixed(1)}
+                              </td>
+                              <td style={styles.historyTd}>
+                                <span style={{ ...styles.riskBadge, ...styles[`risk${lvl}`], display: 'inline-block', padding: '2px 7px' }}>
+                                  {lvl.toUpperCase()}
+                                </span>
+                              </td>
+                              <td style={{ ...styles.historyTd, fontSize: '11px', color: 'var(--text-muted)', maxWidth: '240px' }}>
+                                {row.recommended_action || 'No mitigation required'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           </div>,
           document.body
@@ -2608,5 +2812,111 @@ const styles = {
     alignItems: 'center',
     boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
     transition: 'opacity 0.15s, transform 0.15s, filter 0.15s',
+  },
+  batchTriggerBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    padding: '6px 12px',
+    borderRadius: '8px',
+    border: '1px solid rgba(56, 189, 248, 0.35)',
+    background: 'rgba(56, 189, 248, 0.1)',
+    color: '#38bdf8',
+    fontSize: '11px',
+    fontWeight: 700,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+  },
+  batchModalPanel: {
+    background: 'var(--bg-card)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '20px',
+    padding: '28px',
+    width: '94vw',
+    maxWidth: '1080px',
+    maxHeight: '88vh',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '16px',
+    overflow: 'hidden',
+    boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border-subtle)',
+    animation: 'fadeInScale 0.2s ease',
+  },
+  batchControlsRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '12px',
+    padding: '14px',
+    borderRadius: '12px',
+    background: 'var(--bg-card-hover)',
+    border: '1px dashed var(--border-subtle)',
+  },
+  batchTemplateBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '9px 14px',
+    borderRadius: '8px',
+    border: '1px solid var(--border-subtle)',
+    background: 'var(--bg-card)',
+    color: 'var(--text-main)',
+    fontSize: '12px',
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  batchUploadLabel: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '9px 16px',
+    borderRadius: '8px',
+    border: '1px solid #0284c7',
+    background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+    color: '#ffffff',
+    fontSize: '12px',
+    fontWeight: 700,
+    cursor: 'pointer',
+  },
+  batchResultsContainer: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px',
+    minHeight: 0,
+    overflow: 'hidden',
+  },
+  batchKpiRow: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+    gap: '10px',
+  },
+  batchKpiChip: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    padding: '10px 12px',
+    borderRadius: '10px',
+    background: 'var(--bg-card-hover)',
+    border: '1px solid var(--border-subtle)',
+  },
+  batchKpiLabel: {
+    fontSize: '9px',
+    fontWeight: 700,
+    letterSpacing: '0.07em',
+    color: 'var(--text-dim)',
+  },
+  batchKpiValue: {
+    fontSize: '18px',
+    fontWeight: 800,
+    fontVariantNumeric: 'tabular-nums',
+    color: 'var(--text-main)',
+  },
+  batchTableWrapper: {
+    overflowY: 'auto',
+    overflowX: 'auto',
+    maxHeight: '42vh',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '10px',
   },
 };
