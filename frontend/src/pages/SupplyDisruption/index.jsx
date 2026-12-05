@@ -20,6 +20,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
   const [prediction, setPrediction] = useState(null);
   const [isPredicting, setIsPredicting] = useState(false);
   const [predictionError, setPredictionError] = useState('');
+  const [activeScenario, setActiveScenario] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -128,18 +129,21 @@ export default function SupplyDisruptionView({ onNavigate }) {
   function updatePredictionInput(event) {
     const { name, value } = event.target;
     setPredictionInput((current) => ({ ...current, [name]: value }));
+    setActiveScenario(null);
     setPrediction(null);
     setPredictionError('');
   }
 
-  function applyPreset(preset) {
+  function applyPreset(preset, scenarioKey) {
     setPredictionInput(preset);
+    setActiveScenario(scenarioKey);
     setPrediction(null);
     setPredictionError('');
   }
 
   function handleResetPrediction() {
     setPredictionInput(DEFAULT_PREDICTION_INPUT);
+    setActiveScenario(null);
     setPrediction(null);
     setPredictionError('');
   }
@@ -256,8 +260,11 @@ export default function SupplyDisruptionView({ onNavigate }) {
               expected_delay_days: '0',
               shipping_mode: 'Standard Class',
               order_region: 'Western Europe',
-            })}
-            style={styles.presetChip}
+            }, 'ontime')}
+            style={{
+              ...styles.presetChip,
+              ...(activeScenario === 'ontime' ? styles.presetChipActive : {}),
+            }}
           >
             On-Time Denim (Feb / Low Risk)
           </button>
@@ -272,8 +279,11 @@ export default function SupplyDisruptionView({ onNavigate }) {
               expected_delay_days: '3',
               shipping_mode: 'Standard Class',
               order_region: 'Western Europe',
-            })}
-            style={styles.presetChip}
+            }, 'monsoon')}
+            style={{
+              ...styles.presetChip,
+              ...(activeScenario === 'monsoon' ? styles.presetChipActive : {}),
+            }}
           >
             Monsoon Delay (May / 3d Delay)
           </button>
@@ -288,8 +298,11 @@ export default function SupplyDisruptionView({ onNavigate }) {
               expected_delay_days: '6',
               shipping_mode: 'Second Class',
               order_region: 'South Asia',
-            })}
-            style={styles.presetChip}
+            }, 'highrisk')}
+            style={{
+              ...styles.presetChip,
+              ...(activeScenario === 'highrisk' ? styles.presetChipActive : {}),
+            }}
           >
             High-Risk Peak (Nov / 6d Delay)
           </button>
@@ -463,7 +476,10 @@ export default function SupplyDisruptionView({ onNavigate }) {
             <button type="submit" style={styles.predictButton} disabled={isPredicting}>
               {isPredicting ? (
                 <>
-                  <span style={styles.spinnerIcon} /> Scoring Shipment Risk…
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="spin-active" style={{ flexShrink: 0 }}>
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                  </svg>
+                  Evaluating...
                 </>
               ) : (
                 <>
@@ -1324,6 +1340,13 @@ const styles = {
     color: 'var(--text-muted)',
     cursor: 'pointer',
     transition: 'all 0.15s ease',
+  },
+  presetChipActive: {
+    borderColor: '#22d3ee',
+    background: 'rgba(6, 182, 212, 0.15)',
+    color: '#67e8f9',
+    fontWeight: 600,
+    boxShadow: '0 1px 4px rgba(6, 182, 212, 0.2)',
   },
   predictionFormContainer: {
     display: 'flex',
