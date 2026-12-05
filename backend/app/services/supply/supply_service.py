@@ -122,16 +122,19 @@ def predict_supply_risk(
     raw_disruption_prob = float(probabilities[positive_class_index])
     raw_risk_score = raw_disruption_prob * 100.0
 
-    # 1. Delay penalty: +18.5% risk per day of expected delay (additive, not multiplicative)
-    delay_days = request.expected_delay_days
-    delay_penalty = delay_days * 18.5
+    # 1. Weighted base ML component so high base probabilities don't immediately saturate
+    base_component = raw_risk_score * 0.45
 
-    # 2. Monsoon/Seasonal penalty: +20% flat during high-disruption months (5, 6, 10, 11)
+    # 2. Delay penalty: +8.5% risk per day of expected delay, capped at +55%
+    delay_days = request.expected_delay_days
+    delay_penalty = min(55.0, delay_days * 8.5)
+
+    # 3. Monsoon/Seasonal penalty: +20% flat during high-disruption months (5, 6, 10, 11)
     is_monsoon_month = request.month in (5, 6, 10, 11)
     monsoon_penalty = 20.0 if is_monsoon_month else 0.0
 
-    # 3. Final risk: clamp to [3.5, 98.5] so it's never trivially 0% or 100%
-    calculated_risk = min(98.5, max(3.5, raw_risk_score + delay_penalty + monsoon_penalty))
+    # 4. Final risk: clamp to [3.5, 98.5] so it's never trivially 0% or 100%
+    calculated_risk = min(98.5, max(3.5, base_component + delay_penalty + monsoon_penalty))
     risk_score = round(calculated_risk, 2)
 
     # 4. Strict inverse trust score
