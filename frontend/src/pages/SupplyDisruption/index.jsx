@@ -2,19 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { downloadSupplyRiskReport, getSupplyHistory, getWeatherRouteRisk, predictSupplyRisk } from '../../services/supplyService';
 
+const DEFAULT_PREDICTION_INPUT = {
+  product_name: 'Organic Cotton Denim Fabric',
+  category_name: 'Knitted Fabric',
+  supplier_name: 'TexLanka Mills',
+  year: '2026',
+  month: '5',
+  expected_delay_days: '0',
+  shipping_mode: 'Standard Class',
+  order_region: 'Western Europe',
+};
+
 export default function SupplyDisruptionView({ onNavigate }) {
   const [filterMode, setFilterMode] = useState('all'); // 'all' or 'highRisk'
   const [selectedNode, setSelectedNode] = useState(null);
-  const [predictionInput, setPredictionInput] = useState({
-    product_name: 'Organic Cotton Denim Fabric',
-    category_name: 'Knitted Fabric',
-    supplier_name: 'TexLanka Mills',
-    year: '2026',
-    month: '5',
-    expected_delay_days: '0',
-    shipping_mode: 'Standard Class',
-    order_region: 'Western Europe',
-  });
+  const [predictionInput, setPredictionInput] = useState(DEFAULT_PREDICTION_INPUT);
   const [prediction, setPrediction] = useState(null);
   const [isPredicting, setIsPredicting] = useState(false);
   const [predictionError, setPredictionError] = useState('');
@@ -132,6 +134,12 @@ export default function SupplyDisruptionView({ onNavigate }) {
 
   function applyPreset(preset) {
     setPredictionInput(preset);
+    setPrediction(null);
+    setPredictionError('');
+  }
+
+  function handleResetPrediction() {
+    setPredictionInput(DEFAULT_PREDICTION_INPUT);
     setPrediction(null);
     setPredictionError('');
   }
@@ -506,6 +514,19 @@ export default function SupplyDisruptionView({ onNavigate }) {
                     Standard Seasonal Weather Conditions
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={handleResetPrediction}
+                  style={styles.resetBannerBtn}
+                  className="modal-close-btn"
+                  title="Clear prediction results and reset form to defaults"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                  </svg>
+                  <span>Reset</span>
+                </button>
               </div>
             </div>
 
@@ -1459,6 +1480,21 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
+    flexWrap: 'wrap',
+  },
+  resetBannerBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '5px',
+    padding: '4px 10px',
+    borderRadius: '6px',
+    border: '1px solid var(--border-subtle)',
+    background: 'var(--bg-card-hover)',
+    color: 'var(--text-muted)',
+    fontSize: '11px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
   },
   monsoonAlertBadge: {
     fontSize: '10px',
