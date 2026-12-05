@@ -179,4 +179,7 @@ def predict_supply_risk(
         early_warning_alert=early_warning_alert,
         seasonal_risk_applied=is_monsoon_month,
         delay_impact_description=delay_impact_description,
+        base_ml_risk_component=round(base_component, 2),
+        delay_penalty_component=round(delay_penalty, 2),
+        monsoon_penalty_component=round(monsoon_penalty, 2),
     )

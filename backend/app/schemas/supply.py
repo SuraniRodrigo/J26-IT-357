@@ -56,6 +56,9 @@ class SupplyPredictionResponse(BaseModel):
     early_warning_alert: bool
     seasonal_risk_applied: bool = False
     delay_impact_description: str | None = None
+    base_ml_risk_component: float = 0.0
+    delay_penalty_component: float = 0.0
+    monsoon_penalty_component: float = 0.0
 
 
 class SupplyRiskRequest(BaseModel):
@@ -73,7 +76,13 @@ class SupplyRiskSchema(BaseModel):
     supplier_id: str | None = Field(default=None, description="Observed supplier identifier when available")
     vendor_id: str | None = Field(default=None, description="Observed vendor identifier when available")
     disruption_probability: float | None = Field(default=None, ge=0, le=1)
+    disruption_probability_percent: float | None = Field(default=None, ge=0, le=100)
+    supplier_trust_score: float | None = Field(default=None, ge=0, le=100)
     risk_level: str | None = Field(default=None, description="Disruption severity level")
+    early_warning_alert: bool = False
+    valid_upstream_risk_signal: bool = False
+    product_name: str | None = None
+    supplier_name: str | None = None
     risk_signal: str = Field(..., description="Derived or predicted risk signal")
     model_version: str | None = Field(default=None)
     is_predicted: bool = True

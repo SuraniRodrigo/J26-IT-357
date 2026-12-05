@@ -567,15 +567,65 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   {(prediction.risk_score ?? prediction.disruption_probability_percent).toFixed(1)}%
                 </div>
                 <div style={styles.metricProgressBarTrack}>
-                  <div style={{
-                    ...styles.metricProgressBarFill,
-                    width: `${Math.min(100, Math.max(0, prediction.risk_score ?? prediction.disruption_probability_percent))}%`,
-                    background: prediction.risk_level === 'high'
-                      ? 'linear-gradient(90deg, #f59e0b, #ef4444)'
-                      : prediction.risk_level === 'medium'
-                      ? 'linear-gradient(90deg, #10b981, #f59e0b)'
-                      : 'linear-gradient(90deg, #059669, #10b981)',
-                  }} />
+                  {(() => {
+                    const basePct = Math.max(0, Number(prediction.base_ml_risk_component ?? 0));
+                    const delayPct = Math.max(0, Number(prediction.delay_penalty_component ?? 0));
+                    const monsoonPct = Math.max(0, Number(prediction.monsoon_penalty_component ?? 0));
+                    const totalRaw = basePct + delayPct + monsoonPct;
+                    const displayTotal = Math.min(100, Math.max(0, Number(prediction.risk_score ?? prediction.disruption_probability_percent ?? 0)));
+                    const scale = totalRaw > 0 ? displayTotal / totalRaw : 0;
+                    return (
+                      <div style={{ display: 'flex', width: '100%', height: '100%' }}>
+                        {basePct > 0 && (
+                          <div
+                            style={{
+                              width: `${(basePct * scale).toFixed(2)}%`,
+                              height: '100%',
+                              background: '#38bdf8',
+                              transition: 'width 0.4s ease',
+                            }}
+                            title={`ML Base: ${basePct.toFixed(1)}%`}
+                          />
+                        )}
+                        {delayPct > 0 && (
+                          <div
+                            style={{
+                              width: `${(delayPct * scale).toFixed(2)}%`,
+                              height: '100%',
+                              background: '#f59e0b',
+                              transition: 'width 0.4s ease',
+                            }}
+                            title={`Delay Penalty: +${delayPct.toFixed(1)}%`}
+                          />
+                        )}
+                        {monsoonPct > 0 && (
+                          <div
+                            style={{
+                              width: `${(monsoonPct * scale).toFixed(2)}%`,
+                              height: '100%',
+                              background: '#a855f7',
+                              transition: 'width 0.4s ease',
+                            }}
+                            title={`Monsoon Penalty: +${monsoonPct.toFixed(1)}%`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div style={styles.xaiLegendRow}>
+                  <span style={styles.xaiLegendPill}>
+                    <span style={{ ...styles.xaiLegendDot, backgroundColor: '#38bdf8' }} />
+                    <span>ML Base: {(prediction.base_ml_risk_component ?? 0).toFixed(1)}%</span>
+                  </span>
+                  <span style={styles.xaiLegendPill}>
+                    <span style={{ ...styles.xaiLegendDot, backgroundColor: '#f59e0b' }} />
+                    <span>Delay: +{(prediction.delay_penalty_component ?? 0).toFixed(1)}%</span>
+                  </span>
+                  <span style={styles.xaiLegendPill}>
+                    <span style={{ ...styles.xaiLegendDot, backgroundColor: '#a855f7' }} />
+                    <span>Monsoon: +{(prediction.monsoon_penalty_component ?? 0).toFixed(1)}%</span>
+                  </span>
                 </div>
                 <div style={styles.metricCardFooter}>
                   XGBoost probability adjusted for transit delay and seasonality
@@ -1615,6 +1665,32 @@ const styles = {
     fontSize: '10px',
     color: 'var(--text-muted)',
     lineHeight: 1.4,
+  },
+  xaiLegendRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '6px',
+    marginTop: '4px',
+    marginBottom: '2px',
+  },
+  xaiLegendPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    fontSize: '10px',
+    fontWeight: 600,
+    fontVariantNumeric: 'tabular-nums',
+    color: 'var(--text-muted)',
+    background: 'var(--bg-card-hover)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    padding: '2px 6px',
+  },
+  xaiLegendDot: {
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    flexShrink: 0,
   },
   transitTimelineRow: {
     display: 'flex',

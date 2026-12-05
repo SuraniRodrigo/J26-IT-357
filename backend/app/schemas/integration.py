@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.schemas.demand import DemandForecastSchema
 from app.schemas.inventory import InventoryPolicySchema
 from app.schemas.production import ProductionScheduleSchema
-from app.schemas.supply import SupplyRiskSchema
+from app.schemas.supply import SupplyPredictionRequest, SupplyRiskSchema
 
 
 class OptiChainPipelineRequest(BaseModel):
@@ -16,6 +16,7 @@ class OptiChainPipelineRequest(BaseModel):
     lead_time_days: int = Field(default=7, ge=1)
     current_inventory: float = Field(default=0.0, ge=0)
     disruption_probability: float = Field(default=0.0, ge=0, le=1)
+    supply_input: SupplyPredictionRequest | None = None
 
 
 class OptiChainPipelineResponse(BaseModel):
