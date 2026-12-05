@@ -36,12 +36,13 @@ export default function SupplyDisruptionView({ onNavigate }) {
   const [batchError, setBatchError] = useState('');
   const [batchResult, setBatchResult] = useState(null);
   const [batchFileName, setBatchFileName] = useState('');
+  const [hoveredTrendIndex, setHoveredTrendIndex] = useState(null);
 
   async function fetchHistory() {
     setHistoryLoading(true);
     setHistoryError('');
     try {
-      const rows = await getSupplyHistory(5);
+      const rows = await getSupplyHistory(12);
       setHistoryItems(Array.isArray(rows) ? rows : []);
     } catch (err) {
       setHistoryError('Unable to load recent evaluations. Backend may be offline.');
@@ -69,12 +70,48 @@ export default function SupplyDisruptionView({ onNavigate }) {
     }
     fetchWeather();
     const interval = setInterval(fetchWeather, 5 * 60 * 1000);
-    return () => clearInterval(interval);
+    const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
     document.body.style.overflow = isExportModalOpen || isBatchModalOpen ? 'hidden' : 'unset';
-    return () => {
+    const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return () => {
       document.body.style.overflow = 'unset';
     };
   }, [isExportModalOpen, isBatchModalOpen]);
@@ -262,6 +299,24 @@ export default function SupplyDisruptionView({ onNavigate }) {
       minute: '2-digit',
     });
   }
+
+  const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
 
   return (
     <div style={styles.container} className="animate-fade-in">
@@ -663,7 +718,25 @@ export default function SupplyDisruptionView({ onNavigate }) {
                     const totalRaw = basePct + delayPct + monsoonPct;
                     const displayTotal = Math.min(100, Math.max(0, Number(prediction.risk_score ?? prediction.disruption_probability_percent ?? 0)));
                     const scale = totalRaw > 0 ? displayTotal / totalRaw : 0;
-                    return (
+                    const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return (
                       <div style={{ display: 'flex', width: '100%', height: '100%' }}>
                         {basePct > 0 && (
                           <div
@@ -926,7 +999,25 @@ export default function SupplyDisruptionView({ onNavigate }) {
               const isMod = node.risk === 'moderate';
               const color = isHigh ? '#ef4444' : isMod ? '#f59e0b' : '#10b981';
 
-              return (
+              const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return (
                 <div
                   key={node.id}
                   onClick={() => setSelectedNode(node)}
@@ -1054,6 +1145,177 @@ export default function SupplyDisruptionView({ onNavigate }) {
         </div>
       </div>
 
+      {/* Historical Risk & Trust Trend Dual-Line Chart */}
+      <div style={styles.historyCard}>
+        <div style={styles.historyHeader}>
+          <div>
+            <h2 style={styles.historyTitle}>Historical Risk &amp; Trust Trend (Last 12 Evaluations)</h2>
+            <p style={styles.historySubtitle}>Chronological comparison of predicted disruption risk versus inverse supplier trust score.</p>
+          </div>
+          <div style={styles.trendLegendRow}>
+            <span style={styles.trendLegendItem}>
+              <span style={{ ...styles.trendLegendSwatch, backgroundColor: '#f43f5e' }} />
+              <span>Disruption Risk %</span>
+            </span>
+            <span style={styles.trendLegendItem}>
+              <span style={{ ...styles.trendLegendSwatch, backgroundColor: '#10b981' }} />
+              <span>Supplier Trust Score</span>
+            </span>
+          </div>
+        </div>
+
+        {trendPoints.length < 2 ? (
+          <div style={styles.historyEmptyState}>
+            At least 2 risk evaluations are required to plot the historical trend chart.
+          </div>
+        ) : (
+          <div style={styles.trendChartWrapper}>
+            {(() => {
+              const W = 760;
+              const H = 220;
+              const padL = 42;
+              const padR = 18;
+              const padT = 16;
+              const padB = 30;
+              const plotW = W - padL - padR;
+              const plotH = H - padT - padB;
+              const count = trendPoints.length;
+              const xFor = (i) => padL + (count === 1 ? plotW / 2 : (i / (count - 1)) * plotW);
+              const yFor = (val) => padT + ((100 - val) / 100) * plotH;
+
+              const riskPolyline = trendPoints.map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.riskPct).toFixed(1)}`).join(' ');
+              const trustPolyline = trendPoints.map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.trustPct).toFixed(1)}`).join(' ');
+              const hovered = hoveredTrendIndex !== null ? trendPoints[hoveredTrendIndex] : null;
+
+              return (
+                <>
+                  <svg
+                    viewBox={`0 0 ${W} ${H}`}
+                    style={{ width: '100%', height: '220px', display: 'block', overflow: 'visible' }}
+                    onMouseLeave={() => setHoveredTrendIndex(null)}
+                  >
+                    {[0, 25, 50, 75, 100].map((tick) => {
+                      const y = yFor(tick);
+                      return (
+                        <g key={tick}>
+                          <line
+                            x1={padL}
+                            y1={y}
+                            x2={W - padR}
+                            y2={y}
+                            stroke="var(--border-subtle)"
+                            strokeDasharray={tick === 50 ? '4 4' : '2 4'}
+                          />
+                          <text
+                            x={padL - 8}
+                            y={y + 3}
+                            textAnchor="end"
+                            fill="var(--text-dim)"
+                            fontSize="10"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {tick}%
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    <polyline
+                      fill="none"
+                      stroke="#f43f5e"
+                      strokeWidth="2.4"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      points={riskPolyline}
+                    />
+                    <polyline
+                      fill="none"
+                      stroke="#10b981"
+                      strokeWidth="2.4"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      points={trustPolyline}
+                    />
+
+                    {hoveredTrendIndex !== null && (
+                      <line
+                        x1={xFor(hoveredTrendIndex)}
+                        y1={padT}
+                        x2={xFor(hoveredTrendIndex)}
+                        y2={padT + plotH}
+                        stroke="rgba(148, 163, 184, 0.35)"
+                        strokeDasharray="3 3"
+                      />
+                    )}
+
+                    {trendPoints.map((p, i) => {
+                      const cx = xFor(i);
+                      const isHovered = hoveredTrendIndex === i;
+                      return (
+                        <g key={p.index}>
+                          <circle
+                            cx={cx}
+                            cy={yFor(p.riskPct)}
+                            r={isHovered ? 5 : 3.2}
+                            fill="#f43f5e"
+                            stroke="var(--bg-card)"
+                            strokeWidth="1.5"
+                          />
+                          <circle
+                            cx={cx}
+                            cy={yFor(p.trustPct)}
+                            r={isHovered ? 5 : 3.2}
+                            fill="#10b981"
+                            stroke="var(--bg-card)"
+                            strokeWidth="1.5"
+                          />
+                          <text
+                            x={cx}
+                            y={H - 8}
+                            textAnchor="middle"
+                            fill="var(--text-dim)"
+                            fontSize="10"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            #{p.index}
+                          </text>
+                          <rect
+                            x={cx - plotW / Math.max(count * 2, 2)}
+                            y={padT}
+                            width={plotW / Math.max(count, 1)}
+                            height={plotH + padB}
+                            fill="transparent"
+                            style={{ cursor: 'pointer' }}
+                            onMouseEnter={() => setHoveredTrendIndex(i)}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {hovered && (
+                    <div style={styles.trendTooltipBar}>
+                      <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                        Eval #{hovered.index}: {hovered.supplier} ({hovered.product})
+                      </span>
+                      <span style={{ color: '#f43f5e', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        Risk: {hovered.riskPct.toFixed(1)}%
+                      </span>
+                      <span style={{ color: '#10b981', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        Trust: {hovered.trustPct.toFixed(1)}%
+                      </span>
+                      <span style={{ color: 'var(--text-dim)', fontFamily: 'monospace', fontSize: '11px' }}>
+                        {hovered.timestamp}
+                      </span>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        )}
+      </div>
+
       {/* Recent Risk Evaluations Table */}
       <div style={styles.historyCard}>
         <div style={styles.historyHeader}>
@@ -1062,15 +1324,15 @@ export default function SupplyDisruptionView({ onNavigate }) {
             <p style={styles.historySubtitle}>Latest 5 supplier &amp; shipment disruption predictions logged in the audit ledger.</p>
           </div>
           <span style={styles.historyCountBadge}>
-            {historyLoading ? 'Syncing…' : `Showing ${historyItems.length} recent`}
+            {historyLoading ? 'Syncing…' : `Showing ${recentTableItems.length} recent`}
           </span>
         </div>
 
         {historyError ? (
           <div role="alert" style={styles.weatherErrorBanner}>{historyError}</div>
-        ) : historyLoading && historyItems.length === 0 ? (
+        ) : historyLoading && recentTableItems.length === 0 ? (
           <div style={styles.historyEmptyState}>Loading recent risk evaluations…</div>
-        ) : historyItems.length === 0 ? (
+        ) : recentTableItems.length === 0 ? (
           <div style={styles.historyEmptyState}>No risk evaluations recorded yet. Run a prediction above to populate history.</div>
         ) : (
           <div style={styles.historyTableWrapper}>
@@ -1085,7 +1347,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 </tr>
               </thead>
               <tbody>
-                {historyItems.map((item) => {
+                {recentTableItems.map((item) => {
                   const riskPct = item.risk_score != null
                     ? Number(item.risk_score)
                     : Number(item.disruption_probability ?? 0) * 100;
@@ -1097,7 +1359,25 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   const supplierLabel = item.supplier_name || item.supplier_id || 'Unknown Supplier';
                   const productLabel = item.product_name || item.vendor_id || 'Unknown Product';
 
-                  return (
+                  const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return (
                     <tr key={item.id} style={styles.historyRow}>
                       <td style={styles.historyTd}>
                         <div style={styles.historySupplier}>{supplierLabel}</div>
@@ -1209,7 +1489,25 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   const isHigh = port.status_badge === 'DISRUPTED';
                   const isWatch = port.status_badge === 'WATCH';
                   const accentColor = isHigh ? '#ef4444' : isWatch ? '#f59e0b' : '#10b981';
-                  return (
+                  const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return (
                     <div key={port.port_name} style={{
                       ...styles.weatherPortCard,
                       borderTopColor: accentColor,
@@ -1519,7 +1817,25 @@ export default function SupplyDisruptionView({ onNavigate }) {
                         {batchResult.results.map((row) => {
                           const lvl = (row.risk_level || 'low').toLowerCase();
                           const lvlColor = lvl === 'high' ? '#f87171' : lvl === 'medium' ? '#fbbf24' : '#34d399';
-                          return (
+                          const recentTableItems = historyItems.slice(0, 5);
+  const trendPoints = [...historyItems].reverse().map((item, idx) => {
+    const riskPct = item.risk_score != null
+      ? Number(item.risk_score)
+      : Number(item.disruption_probability ?? 0) * 100;
+    const trustPct = item.trust_score != null
+      ? Number(item.trust_score)
+      : Math.max(0, 100 - riskPct);
+    return {
+      index: idx + 1,
+      riskPct: Math.min(100, Math.max(0, riskPct)),
+      trustPct: Math.min(100, Math.max(0, trustPct)),
+      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
+      product: item.product_name || item.vendor_id || 'Unknown Product',
+      timestamp: formatEvalTimestamp(item.created_at),
+    };
+  });
+
+  return (
                             <tr key={row.row_number} style={styles.historyRow}>
                               <td style={{ ...styles.historyTd, fontWeight: 600 }}>{row.product_name}</td>
                               <td style={styles.historyTd}>{row.supplier_name}</td>
@@ -2456,6 +2772,42 @@ const styles = {
     background: 'var(--bg-card-hover)',
     borderRadius: '10px',
     border: '1px solid var(--border-subtle)',
+  },
+  trendLegendRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '14px',
+    flexWrap: 'wrap',
+  },
+  trendLegendItem: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    fontSize: '11px',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+  },
+  trendLegendSwatch: {
+    width: '10px',
+    height: '3px',
+    borderRadius: '2px',
+  },
+  trendChartWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+  },
+  trendTooltipBar: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '12px',
+    padding: '8px 12px',
+    borderRadius: '8px',
+    background: 'var(--bg-card-hover)',
+    border: '1px solid var(--border-subtle)',
+    fontSize: '12px',
   },
   frameworkCard: {
     background: 'var(--bg-card)',
