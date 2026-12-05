@@ -110,9 +110,9 @@ def _build_model_input(
     return aligned_features, shipping_variance, actual_shipping_days
 
 
-def predict_supply_risk(
+def _evaluate_risk_components(
     request: SupplyPredictionRequest,
-) -> SupplyPredictionResponse:
+) -> tuple[float, float, float, float, float, int, int, bool]:
     model = _load_model()
     model_input, shipping_variance, actual_shipping_days = _build_model_input(request, model)
     probabilities = model.predict_proba(model_input)[0]
@@ -140,6 +140,91 @@ def predict_supply_risk(
     # 4. Strict inverse trust score
     trust_score = round(100.0 - risk_score, 2)
 
+    return (
+        risk_score,
+        trust_score,
+        base_component,
+        delay_penalty,
+        monsoon_penalty,
+        shipping_variance,
+        actual_shipping_days,
+        is_monsoon_month,
+    )
+
+
+def _find_best_mitigation(
+    request: SupplyPredictionRequest,
+    current_risk_score: float,
+) -> dict:
+    if current_risk_score < 50.0:
+        return {}
+
+    candidates: list[tuple[str, str, int]] = []
+    can_upgrade_mode = request.shipping_mode in ("Standard Class", "Second Class")
+    halved_delay = request.expected_delay_days // 2
+    can_reduce_delay = request.expected_delay_days > 0 and halved_delay < request.expected_delay_days
+
+    if can_upgrade_mode:
+        candidates.append(
+            (
+                f"Upgrade shipping mode from {request.shipping_mode} to First Class",
+                "First Class",
+                request.expected_delay_days,
+            )
+        )
+    if can_reduce_delay:
+        candidates.append(
+            (
+                f"Expedite freight to reduce expected delay from {request.expected_delay_days}d to {halved_delay}d",
+                request.shipping_mode,
+                halved_delay,
+            )
+        )
+    if can_upgrade_mode and can_reduce_delay:
+        candidates.append(
+            (
+                f"Upgrade to First Class & expedite transit delay from {request.expected_delay_days}d to {halved_delay}d",
+                "First Class",
+                halved_delay,
+            )
+        )
+
+    best: dict | None = None
+    for action_label, mode, delay_days in candidates:
+        cf_request = request.model_copy(
+            update={"shipping_mode": mode, "expected_delay_days": delay_days}
+        )
+        cf_risk, *_ = _evaluate_risk_components(cf_request)
+        if cf_risk < current_risk_score and (
+            best is None or cf_risk < best["mitigated_risk_score"]
+        ):
+            best = {
+                "mitigation_available": True,
+                "recommended_action": action_label,
+                "recommended_shipping_mode": mode,
+                "recommended_delay_days": delay_days,
+                "mitigated_risk_score": cf_risk,
+                "risk_reduction_percent": round(current_risk_score - cf_risk, 2),
+            }
+
+    return best or {}
+
+
+def predict_supply_risk(
+    request: SupplyPredictionRequest,
+) -> SupplyPredictionResponse:
+    (
+        risk_score,
+        trust_score,
+        base_component,
+        delay_penalty,
+        monsoon_penalty,
+        shipping_variance,
+        actual_shipping_days,
+        is_monsoon_month,
+    ) = _evaluate_risk_components(request)
+    delay_days = request.expected_delay_days
+
     if risk_score >= 70.0:
         risk_level = "high"
     elif risk_score >= 35.0:
@@ -159,6 +244,8 @@ def predict_supply_risk(
         delay_impact_description = (
             f"On-time schedule ({request.scheduled_shipping_days} days). No delay penalty applied."
         )
+
+    mitigation = _find_best_mitigation(request, risk_score)
 
     return SupplyPredictionResponse(
         status="success",
@@ -182,4 +269,5 @@ def predict_supply_risk(
         base_ml_risk_component=round(base_component, 2),
         delay_penalty_component=round(delay_penalty, 2),
         monsoon_penalty_component=round(monsoon_penalty, 2),
+        **mitigation,
     )

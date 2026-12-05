@@ -59,6 +59,12 @@ class SupplyPredictionResponse(BaseModel):
     base_ml_risk_component: float = 0.0
     delay_penalty_component: float = 0.0
     monsoon_penalty_component: float = 0.0
+    mitigation_available: bool = False
+    recommended_action: str | None = None
+    recommended_shipping_mode: str | None = None
+    recommended_delay_days: int | None = None
+    mitigated_risk_score: float | None = None
+    risk_reduction_percent: float | None = None
 
 
 class SupplyRiskRequest(BaseModel):

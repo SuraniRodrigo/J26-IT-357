@@ -148,6 +148,45 @@ export default function SupplyDisruptionView({ onNavigate }) {
     setPredictionError('');
   }
 
+  async function handleApplyMitigation() {
+    if (!prediction || !prediction.mitigation_available) return;
+    const nextInput = {
+      ...predictionInput,
+      shipping_mode: prediction.recommended_shipping_mode || predictionInput.shipping_mode,
+      expected_delay_days:
+        prediction.recommended_delay_days !== null && prediction.recommended_delay_days !== undefined
+          ? String(prediction.recommended_delay_days)
+          : predictionInput.expected_delay_days,
+    };
+    setPredictionInput(nextInput);
+    setActiveScenario(null);
+    setIsPredicting(true);
+    setPredictionError('');
+    try {
+      const result = await predictSupplyRisk({
+        product_name: nextInput.product_name,
+        category_name: nextInput.category_name,
+        supplier_name: nextInput.supplier_name,
+        year: parseInt(nextInput.year, 10) || 2026,
+        month: parseInt(nextInput.month, 10) || 5,
+        scheduled_shipping_days: 4,
+        expected_delay_days: parseInt(nextInput.expected_delay_days, 10) || 0,
+        shipping_mode: nextInput.shipping_mode,
+        order_region: nextInput.order_region,
+      });
+      setPrediction(result);
+      fetchHistory();
+    } catch (error) {
+      setPredictionError(
+        error instanceof Error
+          ? `Prediction unavailable: ${error.message}`
+          : 'Prediction unavailable. Check the backend connection and try again.',
+      );
+    } finally {
+      setIsPredicting(false);
+    }
+  }
+
   const nodes = [
     { id: 1, name: 'TexLanka Mills', risk: 'normal', score: 91, delay: '0h', x: 38, y: 25 },
     { id: 2, name: 'Shanghai Hub', risk: 'high', score: 58, delay: '54h', x: 55, y: 38 },
@@ -743,6 +782,40 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 )}
               </div>
             </div>
+
+            {/* Prescriptive AI: Recommended Mitigation Action Panel */}
+            {prediction.mitigation_available && (
+              <div style={styles.mitigationPanel}>
+                <div style={styles.mitigationLeft}>
+                  <div style={styles.mitigationEyebrow}>PRESCRIPTIVE AI · RECOMMENDED MITIGATION ACTION</div>
+                  <div style={styles.mitigationActionText}>{prediction.recommended_action}</div>
+                  <div style={styles.mitigationComparisonRow}>
+                    <span style={styles.mitigationCurrent}>
+                      Current Risk: <strong>{(prediction.risk_score ?? prediction.disruption_probability_percent).toFixed(1)}%</strong>
+                    </span>
+                    <span style={{ color: 'var(--text-dim)' }}>➜</span>
+                    <span style={styles.mitigationProjected}>
+                      Mitigated Risk: <strong>{(prediction.mitigated_risk_score ?? 0).toFixed(1)}%</strong>
+                    </span>
+                    <span style={styles.mitigationDeltaBadge}>
+                      -{(prediction.risk_reduction_percent ?? 0).toFixed(1)}% Risk Reduction
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleApplyMitigation}
+                  disabled={isPredicting}
+                  style={styles.mitigationApplyBtn}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <polyline points="9 12 11 14 15 10"></polyline>
+                  </svg>
+                  <span>Apply &amp; Simulate Mitigation</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -1723,6 +1796,73 @@ const styles = {
     height: '10px',
     borderRadius: '50%',
     flexShrink: 0,
+  },
+  mitigationPanel: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '16px',
+    padding: '16px 18px',
+    borderRadius: '12px',
+    border: '1px solid rgba(16, 185, 129, 0.35)',
+    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(15, 23, 42, 0.75) 100%)',
+  },
+  mitigationLeft: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    flex: 1,
+    minWidth: '260px',
+  },
+  mitigationEyebrow: {
+    fontSize: '10px',
+    fontWeight: 700,
+    letterSpacing: '0.07em',
+    color: '#34d399',
+  },
+  mitigationActionText: {
+    fontSize: '13px',
+    fontWeight: 700,
+    color: 'var(--text-main)',
+  },
+  mitigationComparisonRow: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '8px',
+    fontSize: '12px',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  mitigationCurrent: {
+    color: '#f87171',
+  },
+  mitigationProjected: {
+    color: '#34d399',
+  },
+  mitigationDeltaBadge: {
+    fontSize: '10px',
+    fontWeight: 700,
+    padding: '2px 8px',
+    borderRadius: '5px',
+    background: 'rgba(16, 185, 129, 0.16)',
+    color: '#34d399',
+    border: '1px solid rgba(16, 185, 129, 0.35)',
+  },
+  mitigationApplyBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '10px 16px',
+    borderRadius: '8px',
+    border: '1px solid rgba(16, 185, 129, 0.5)',
+    background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+    color: '#ffffff',
+    fontSize: '12px',
+    fontWeight: 700,
+    cursor: 'pointer',
+    boxShadow: '0 2px 10px rgba(5, 150, 105, 0.3)',
+    transition: 'all 0.2s ease',
   },
   inventoryCtaBtn: {
     marginTop: '10px',
