@@ -116,12 +116,12 @@ export default function SupplyDisruptionView() {
   }
 
   const nodes = [
-    { id: 1, name: 'Batu Badinding', risk: 'normal', score: 91, delay: '0h', x: 38, y: 25 },
-    { id: 2, name: 'Air terjun Sidandu', risk: 'high', score: 58, delay: '54h', x: 55, y: 38 },
-    { id: 3, name: 'Balai Adat Dayak', risk: 'normal', score: 87, delay: '4h', x: 32, y: 40 },
-    { id: 4, name: 'Roemping', risk: 'high', score: 49, delay: '72h', x: 72, y: 38 },
-    { id: 5, name: 'Toko Ipan', risk: 'moderate', score: 74, delay: '18h', x: 48, y: 62 },
-    { id: 6, name: 'Pasar Halong', risk: 'high', score: 42, delay: '66h', x: 42, y: 70 },
+    { id: 1, name: 'TexLanka Mills', risk: 'normal', score: 91, delay: '0h', x: 38, y: 25 },
+    { id: 2, name: 'Shanghai Hub', risk: 'high', score: 58, delay: '54h', x: 55, y: 38 },
+    { id: 3, name: 'Pacific Denim Co', risk: 'normal', score: 87, delay: '4h', x: 32, y: 40 },
+    { id: 4, name: 'Chittagong Port', risk: 'high', score: 49, delay: '72h', x: 72, y: 38 },
+    { id: 5, name: 'Colombo Port', risk: 'moderate', score: 74, delay: '18h', x: 48, y: 62 },
+    { id: 6, name: 'Ningbo-Zhoushan', risk: 'high', score: 42, delay: '66h', x: 42, y: 70 },
   ];
 
   const filteredNodes = filterMode === 'highRisk' 
@@ -161,7 +161,11 @@ export default function SupplyDisruptionView() {
         <div style={styles.predictionPanelHeader}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '18px' }}>🎯</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" style={{ flexShrink: 0 }}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <circle cx="12" cy="12" r="6"></circle>
+                <circle cx="12" cy="12" r="2"></circle>
+              </svg>
               <h2 style={styles.predictionTitle}>Product-Wise &amp; Period-Wise Shipment Risk Predictor</h2>
             </div>
             <p style={styles.predictionSubtitle}>
@@ -172,7 +176,7 @@ export default function SupplyDisruptionView() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               {prediction.seasonal_risk_applied && (
                 <span style={styles.monsoonBadge}>
-                  🌧️ Monsoon Multiplier Active
+                  Monsoon Multiplier Active
                 </span>
               )}
               <span style={{ ...styles.riskBadge, ...styles[`risk${prediction.risk_level}`] }}>
@@ -199,7 +203,7 @@ export default function SupplyDisruptionView() {
             })}
             style={styles.presetChip}
           >
-            🌱 On-Time Denim (Feb / Low Risk)
+            On-Time Denim (Feb / Low Risk)
           </button>
           <button
             type="button"
@@ -215,7 +219,7 @@ export default function SupplyDisruptionView() {
             })}
             style={styles.presetChip}
           >
-            🌧️ Monsoon Delay (May / 3d Delay)
+            Monsoon Delay (May / 3d Delay)
           </button>
           <button
             type="button"
@@ -231,7 +235,7 @@ export default function SupplyDisruptionView() {
             })}
             style={styles.presetChip}
           >
-            ⚠️ High-Risk Peak (Nov / 6d Delay)
+            High-Risk Peak (Nov / 6d Delay)
           </button>
         </div>
 
@@ -322,13 +326,13 @@ export default function SupplyDisruptionView() {
                 <option value="2">02 - February</option>
                 <option value="3">03 - March</option>
                 <option value="4">04 - April</option>
-                <option value="5">05 - May (Monsoon Peak 🌧️)</option>
-                <option value="6">06 - June (Monsoon Season 🌧️)</option>
+                <option value="5">05 - May (Monsoon Peak)</option>
+                <option value="6">06 - June (Monsoon Season)</option>
                 <option value="7">07 - July</option>
                 <option value="8">08 - August</option>
                 <option value="9">09 - September</option>
-                <option value="10">10 - October (Monsoon Season 🌧️)</option>
-                <option value="11">11 - November (Monsoon Peak 🌧️)</option>
+                <option value="10">10 - October (Monsoon Season)</option>
+                <option value="11">11 - November (Monsoon Peak)</option>
                 <option value="12">12 - December</option>
               </select>
             </label>
@@ -398,7 +402,7 @@ export default function SupplyDisruptionView() {
             <span style={styles.formHint}>
               Scheduled: 4 days · Real transit = {4 + Number(predictionInput.expected_delay_days || 0)} days
               {Number(predictionInput.expected_delay_days) > 0 ? ` (+${predictionInput.expected_delay_days}d delay penalty)` : ' (On-schedule)'}
-              {[5, 6, 10, 11].includes(Number(predictionInput.month)) ? ' · 🌧️ Monsoon multiplier active' : ''}
+              {[5, 6, 10, 11].includes(Number(predictionInput.month)) ? ' · Monsoon multiplier active' : ''}
             </span>
             <button type="submit" style={styles.predictButton} disabled={isPredicting}>
               {isPredicting ? (
@@ -406,7 +410,12 @@ export default function SupplyDisruptionView() {
                   <span style={styles.spinnerIcon} /> Scoring Shipment Risk…
                 </>
               ) : (
-                <>⚡ Evaluate Product &amp; Period Risk</>
+                <>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                  </svg>
+                  Evaluate Product &amp; Period Risk
+                </>
               )}
             </button>
           </div>
@@ -428,11 +437,11 @@ export default function SupplyDisruptionView() {
             }}>
               <div style={styles.summaryBannerLeft}>
                 <div style={styles.summaryProductTitle}>
-                  📦 <span style={{ fontWeight: 800 }}>{prediction.product_name}</span>
+                  <span style={{ fontWeight: 800 }}>{prediction.product_name}</span>
                   <span style={styles.categoryBadge}>{prediction.category_name || predictionInput.category_name}</span>
                 </div>
                 <div style={styles.summarySupplierText}>
-                  🏭 Supplier: <strong style={{ color: 'var(--text-main)' }}>{prediction.supplier_name}</strong>
+                  Supplier: <strong style={{ color: 'var(--text-main)' }}>{prediction.supplier_name}</strong>
                   <span style={styles.summarySeparator}>•</span>
                   <span>Period: <strong>{new Date(prediction.year || 2026, (prediction.month || 1) - 1).toLocaleString('default', { month: 'long' })} {prediction.year}</strong></span>
                   <span style={styles.summarySeparator}>•</span>
@@ -442,11 +451,11 @@ export default function SupplyDisruptionView() {
               <div style={styles.summaryBannerRight}>
                 {prediction.seasonal_risk_applied ? (
                   <span style={styles.monsoonAlertBadge}>
-                    🌧️ Monsoon Season Trade Lane Multiplier Applied (+25%)
+                    Monsoon Season Trade Lane Multiplier Applied (+20%)
                   </span>
                 ) : (
                   <span style={styles.calmSeasonBadge}>
-                    🌤️ Standard Seasonal Weather Conditions
+                    Standard Seasonal Weather Conditions
                   </span>
                 )}
               </div>
@@ -590,7 +599,7 @@ export default function SupplyDisruptionView() {
         )}
       </section>
 
-      {/* Main Grid: Left Radar Map, Right Anomalies + Warnings */}
+      {/* Main Grid: Left Radar Map, Right Early Warnings */}
       <div style={styles.topGrid}>
         {/* Radar / Geospatial Map Card */}
         <div style={styles.radarCard}>
@@ -689,7 +698,9 @@ export default function SupplyDisruptionView() {
               </div>
 
               <div style={styles.chip}>
-                <span style={{ color: '#38bdf8', marginRight: '6px' }}>🛡</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" style={{ marginRight: '8px', flexShrink: 0 }}>
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
                 <div>
                   <div style={styles.chipLabel}>OVERALL TRUST SCORE</div>
                   <div style={styles.chipValue}>
@@ -702,47 +713,8 @@ export default function SupplyDisruptionView() {
           </div>
         </div>
 
-        {/* Right Column: Anomaly Detection + Early Warnings */}
+        {/* Right Column: Early Warnings */}
         <div style={styles.rightColumn}>
-          {/* Anomaly Detection Card */}
-          <div style={styles.subCard}>
-            <div style={styles.cardHeader}>
-              <div style={styles.cardTitle}>Anomaly Detection</div>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" strokeWidth="2">
-                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
-              </svg>
-            </div>
-            <div style={styles.bigStatRow}>
-              <span style={styles.bigStatNum}>12</span>
-              <span style={styles.bigStatDesc}>Deviations<br />Detected</span>
-            </div>
-            {/* Sparkline curve */}
-            <div style={styles.sparklineContainer}>
-              <svg width="100%" height="54" viewBox="0 0 300 60" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="anomGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.4" />
-                    <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0 45 Q 30 50, 60 30 T 120 40 T 180 15 T 240 38 T 300 20 L 300 60 L 0 60 Z"
-                  fill="url(#anomGrad)"
-                />
-                <path
-                  d="M0 45 Q 30 50, 60 30 T 120 40 T 180 15 T 240 38 T 300 20"
-                  fill="none"
-                  stroke="#60a5fa"
-                  strokeWidth="2.5"
-                />
-              </svg>
-            </div>
-            <div style={styles.sparklineFooter}>
-              <span>Last 7 Days</span>
-              <span style={{ color: '#f59e0b', fontWeight: 600 }}>+3 vs prev. period</span>
-            </div>
-          </div>
-
           {/* Early Warnings Card */}
           <div style={styles.subCard}>
             <div style={styles.cardHeader}>
@@ -784,7 +756,7 @@ export default function SupplyDisruptionView() {
         </div>
       </div>
 
-      {/* Bottom Section: Supplier Risk Profiling Framework */}
+      {/* Bottom Section: Supplier Risk Audit Report Export */}
       <div style={styles.frameworkCard}>
         <div style={styles.frameworkHeader}>
           <div>
@@ -814,45 +786,6 @@ export default function SupplyDisruptionView() {
               </svg>
               {isExporting ? 'Exporting…' : 'Export Report'}
             </button>
-          </div>
-        </div>
-
-        <div style={styles.frameworkGrid}>
-          {/* Module Owner */}
-          <div style={styles.frameworkCol}>
-            <div style={styles.colHeader}>MODULE OWNER</div>
-            <div style={styles.ownerName}>Herath H.M.C.P</div>
-            <div style={styles.ownerId}>IT23186538</div>
-          </div>
-
-          {/* Objective & Focus */}
-          <div style={styles.frameworkCol}>
-            <div style={styles.colHeader}>OBJECTIVE & FOCUS</div>
-            <div style={styles.focusTitle}>Supplier Risk Profiling & Supply Disruption Predictor</div>
-            <div style={styles.subObjHeader}>SUB OBJECTIVE:</div>
-            <div style={styles.colText}>
-              To develop a supplier risk profiling framework that evaluates supplier reliability and predicts future supply disruptions before they impact production.
-            </div>
-          </div>
-
-          {/* Core Methodologies */}
-          <div style={styles.frameworkCol}>
-            <div style={styles.colHeader}>CORE METHODOLOGIES</div>
-            <ul style={styles.methodologyList}>
-              <li>Collect supplier and delivery performance data.</li>
-              <li>Analyze historical delays and delivery deviations.</li>
-              <li>Assess supplier consistency and reliability.</li>
-              <li>Generate supplier trust scores.</li>
-              <li>Predict disruption risks and provide early warning.</li>
-            </ul>
-          </div>
-
-          {/* System Differentiation */}
-          <div style={styles.frameworkCol}>
-            <div style={styles.colHeader}>SYSTEM DIFFERENTIATION</div>
-            <div style={styles.differentiationBox}>
-              Unlike traditional supply chain monitoring systems that identify delays after they occur, this module develops a supplier risk profiling framework that continuously evaluates supplier reliability and predicts potential supply disruptions before they affect production planning.
-            </div>
           </div>
         </div>
       </div>
@@ -982,7 +915,7 @@ export default function SupplyDisruptionView() {
               <div style={styles.modalHeader}>
                 <div>
                   <div style={styles.modalTitle} id="export-modal-title">
-                    📤 Export Supplier Risk Report
+                    Export Supplier Risk Report
                   </div>
                   <div style={styles.modalSubtitle}>
                     Select your preferred export format below
@@ -1010,7 +943,15 @@ export default function SupplyDisruptionView() {
                     ...(exportFormat === 'pdf' ? styles.formatCardActive : {}),
                   }}
                 >
-                  <div style={styles.formatIcon}>📄</div>
+                  <div style={styles.formatIcon}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                      <polyline points="14 2 14 8 20 8"></polyline>
+                      <line x1="16" y1="13" x2="8" y2="13"></line>
+                      <line x1="16" y1="17" x2="8" y2="17"></line>
+                      <polyline points="10 9 9 9 8 9"></polyline>
+                    </svg>
+                  </div>
                   <div style={styles.formatLabel}>PDF Format</div>
                   <div style={styles.formatDesc}>
                     Formatted Executive Summary Report with branded header, metric cards, and styled data table.
@@ -1031,7 +972,13 @@ export default function SupplyDisruptionView() {
                     ...(exportFormat === 'csv' ? styles.formatCardActive : {}),
                   }}
                 >
-                  <div style={styles.formatIcon}>📊</div>
+                  <div style={styles.formatIcon}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2">
+                      <line x1="18" y1="20" x2="18" y2="10"></line>
+                      <line x1="12" y1="20" x2="12" y2="4"></line>
+                      <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                  </div>
                   <div style={styles.formatLabel}>CSV Format</div>
                   <div style={styles.formatDesc}>
                     Raw Data Matrix for Analytics — import into Excel, Google Sheets, or BI tools.
@@ -1047,7 +994,7 @@ export default function SupplyDisruptionView() {
               <div style={styles.selectedFormatPill}>
                 <span style={styles.selectedFormatPillLabel}>Selected:</span>&nbsp;
                 <strong style={styles.selectedFormatPillValue}>
-                  {exportFormat === 'pdf' ? '📄 PDF — Executive Summary' : '📊 CSV — Raw Data Matrix'}
+                  {exportFormat === 'pdf' ? 'PDF — Executive Summary' : 'CSV — Raw Data Matrix'}
                 </strong>
               </div>
 
@@ -1513,6 +1460,7 @@ const styles = {
     display: 'grid',
     gridTemplateColumns: '1.45fr 1fr',
     gap: '20px',
+    alignItems: 'stretch',
   },
   radarCard: {
     background: 'var(--bg-card)',
@@ -1660,40 +1608,16 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '16px',
+    height: '100%',
   },
   subCard: {
     background: 'var(--bg-card)',
     border: '1px solid var(--border-subtle)',
     borderRadius: '16px',
-    padding: '18px 20px',
-  },
-  bigStatRow: {
+    padding: '20px',
+    flex: 1,
     display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    marginBottom: '10px',
-  },
-  bigStatNum: {
-    fontSize: '36px',
-    fontWeight: 800,
-    fontFamily: 'Outfit, sans-serif',
-    color: 'var(--text-main)',
-  },
-  bigStatDesc: {
-    fontSize: '11px',
-    color: 'var(--text-muted)',
-    lineHeight: 1.3,
-  },
-  sparklineContainer: {
-    width: '100%',
-    overflow: 'hidden',
-  },
-  sparklineFooter: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: '11px',
-    color: 'var(--text-dim)',
-    marginTop: '6px',
+    flexDirection: 'column',
   },
   urgentBadge: {
     background: 'rgba(239, 68, 68, 0.15)',
@@ -1750,9 +1674,8 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: '16px',
-    borderBottom: '1px solid var(--border-subtle)',
-    marginBottom: '18px',
+    gap: '16px',
+    flexWrap: 'wrap',
   },
   frameworkTitle: {
     fontSize: '18px',
@@ -1777,67 +1700,6 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     transition: 'background 0.2s',
-  },
-  frameworkGrid: {
-    display: 'grid',
-    gridTemplateColumns: '0.8fr 1.3fr 1.3fr 1.6fr',
-    gap: '24px',
-  },
-  frameworkCol: {
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  colHeader: {
-    fontSize: '10px',
-    fontWeight: 700,
-    letterSpacing: '0.08em',
-    color: 'var(--text-dim)',
-    marginBottom: '10px',
-    textTransform: 'uppercase',
-  },
-  ownerName: {
-    fontSize: '14px',
-    fontWeight: 700,
-    color: 'var(--text-main)',
-  },
-  ownerId: {
-    fontSize: '11px',
-    fontFamily: 'monospace',
-    color: '#38bdf8',
-    marginTop: '2px',
-  },
-  focusTitle: {
-    fontSize: '13px',
-    fontWeight: 600,
-    color: 'var(--text-main)',
-    marginBottom: '6px',
-  },
-  subObjHeader: {
-    fontSize: '10px',
-    fontWeight: 700,
-    color: 'var(--text-muted)',
-    marginTop: '4px',
-  },
-  colText: {
-    fontSize: '11px',
-    color: 'var(--text-muted)',
-    lineHeight: 1.5,
-    marginTop: '2px',
-  },
-  methodologyList: {
-    paddingLeft: '16px',
-    fontSize: '11px',
-    color: 'var(--text-muted)',
-    lineHeight: 1.7,
-  },
-  differentiationBox: {
-    background: 'var(--bg-card-hover)',
-    borderLeft: '3px solid #3b82f6',
-    borderRadius: '0 8px 8px 0',
-    padding: '12px 14px',
-    fontSize: '11px',
-    color: 'var(--text-main)',
-    lineHeight: 1.6,
   },
 
   // ── Weather & Port Risk Telemetry Widget ───────────────────────────────────
@@ -2078,9 +1940,9 @@ const styles = {
     transform: 'translateY(-1px)',
   },
   formatIcon: {
-    fontSize: '28px',
-    lineHeight: 1,
-    marginBottom: '4px',
+    display: 'flex',
+    alignItems: 'center',
+    marginBottom: '6px',
   },
   formatLabel: {
     fontSize: '14px',
