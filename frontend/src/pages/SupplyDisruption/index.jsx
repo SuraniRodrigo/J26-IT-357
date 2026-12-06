@@ -37,6 +37,11 @@ export default function SupplyDisruptionView({ onNavigate }) {
   const [batchResult, setBatchResult] = useState(null);
   const [batchFileName, setBatchFileName] = useState('');
   const [hoveredTrendIndex, setHoveredTrendIndex] = useState(null);
+  const [isFullHistoryModalOpen, setIsFullHistoryModalOpen] = useState(false);
+  const [fullHistoryItems, setFullHistoryItems] = useState([]);
+  const [fullHistoryLoading, setFullHistoryLoading] = useState(false);
+  const [fullHistoryError, setFullHistoryError] = useState('');
+  const [fullHistoryFilter, setFullHistoryFilter] = useState('all');
 
   async function fetchHistory() {
     setHistoryLoading(true);
@@ -70,51 +75,49 @@ export default function SupplyDisruptionView({ onNavigate }) {
     }
     fetchWeather();
     const interval = setInterval(fetchWeather, 5 * 60 * 1000);
-    const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
+
 
   return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = isExportModalOpen || isBatchModalOpen ? 'hidden' : 'unset';
-    const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
-
-  return () => {
+    document.body.style.overflow =
+      isExportModalOpen || isBatchModalOpen || isFullHistoryModalOpen ? 'hidden' : 'unset';
+    return () => {
       document.body.style.overflow = 'unset';
     };
-  }, [isExportModalOpen, isBatchModalOpen]);
+  }, [isExportModalOpen, isBatchModalOpen, isFullHistoryModalOpen]);
+
+  useEffect(() => {
+    if (!isFullHistoryModalOpen) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setIsFullHistoryModalOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullHistoryModalOpen]);
+
+  async function openFullHistoryModal() {
+    setIsFullHistoryModalOpen(true);
+    setFullHistoryFilter('all');
+    setFullHistoryLoading(true);
+    setFullHistoryError('');
+    try {
+      const rows = await getSupplyHistory(500);
+      setFullHistoryItems(Array.isArray(rows) ? rows : []);
+    } catch (error) {
+      setFullHistoryError(
+        error instanceof Error ? error.message : 'Unable to load full evaluation history.'
+      );
+    } finally {
+      setFullHistoryLoading(false);
+    }
+  }
+
+
+
 
   async function handleBatchTemplateDownload() {
     setBatchError('');
@@ -718,23 +721,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                     const totalRaw = basePct + delayPct + monsoonPct;
                     const displayTotal = Math.min(100, Math.max(0, Number(prediction.risk_score ?? prediction.disruption_probability_percent ?? 0)));
                     const scale = totalRaw > 0 ? displayTotal / totalRaw : 0;
-                    const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
+                
 
   return (
                       <div style={{ display: 'flex', width: '100%', height: '100%' }}>
@@ -999,23 +986,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
               const isMod = node.risk === 'moderate';
               const color = isHigh ? '#ef4444' : isMod ? '#f59e0b' : '#10b981';
 
-              const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
+          
 
   return (
                 <div
@@ -1323,9 +1294,24 @@ export default function SupplyDisruptionView({ onNavigate }) {
             <h2 style={styles.historyTitle}>Recent Risk Evaluations</h2>
             <p style={styles.historySubtitle}>Latest 5 supplier &amp; shipment disruption predictions logged in the audit ledger.</p>
           </div>
-          <span style={styles.historyCountBadge}>
-            {historyLoading ? 'Syncing…' : `Showing ${recentTableItems.length} recent`}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={styles.historyCountBadge}>
+              {historyLoading ? 'Syncing…' : `Showing ${recentTableItems.length} recent`}
+            </span>
+            <button
+              type="button"
+              onClick={openFullHistoryModal}
+              style={styles.seeAllBtn}
+            >
+              <span>See All</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+            </button>
+          </div>
         </div>
 
         {historyError ? (
@@ -1359,23 +1345,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   const supplierLabel = item.supplier_name || item.supplier_id || 'Unknown Supplier';
                   const productLabel = item.product_name || item.vendor_id || 'Unknown Product';
 
-                  const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
+              
 
   return (
                     <tr key={item.id} style={styles.historyRow}>
@@ -1489,23 +1459,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   const isHigh = port.status_badge === 'DISRUPTED';
                   const isWatch = port.status_badge === 'WATCH';
                   const accentColor = isHigh ? '#ef4444' : isWatch ? '#f59e0b' : '#10b981';
-                  const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
+              
 
   return (
                     <div key={port.port_name} style={{
@@ -1817,23 +1771,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                         {batchResult.results.map((row) => {
                           const lvl = (row.risk_level || 'low').toLowerCase();
                           const lvlColor = lvl === 'high' ? '#f87171' : lvl === 'medium' ? '#fbbf24' : '#34d399';
-                          const recentTableItems = historyItems.slice(0, 5);
-  const trendPoints = [...historyItems].reverse().map((item, idx) => {
-    const riskPct = item.risk_score != null
-      ? Number(item.risk_score)
-      : Number(item.disruption_probability ?? 0) * 100;
-    const trustPct = item.trust_score != null
-      ? Number(item.trust_score)
-      : Math.max(0, 100 - riskPct);
-    return {
-      index: idx + 1,
-      riskPct: Math.min(100, Math.max(0, riskPct)),
-      trustPct: Math.min(100, Math.max(0, trustPct)),
-      supplier: item.supplier_name || item.supplier_id || 'Unknown Supplier',
-      product: item.product_name || item.vendor_id || 'Unknown Product',
-      timestamp: formatEvalTimestamp(item.created_at),
-    };
-  });
+                      
 
   return (
                             <tr key={row.row_number} style={styles.historyRow}>
@@ -1862,6 +1800,130 @@ export default function SupplyDisruptionView({ onNavigate }) {
                       </tbody>
                     </table>
                   </div>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ── Full Risk Evaluations Modal ── */}
+      {isFullHistoryModalOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="full-history-modal-title"
+            style={styles.modalOverlay}
+            onClick={(e) => { if (e.target === e.currentTarget) setIsFullHistoryModalOpen(false); }}
+          >
+            <div style={styles.batchModalPanel}>
+              <div style={styles.modalHeader}>
+                <div>
+                  <div style={styles.modalTitle} id="full-history-modal-title">
+                    All Risk Evaluations
+                  </div>
+                  <div style={styles.modalSubtitle}>
+                    {fullHistoryLoading
+                      ? 'Loading full audit history...'
+                      : `Showing ${fullHistoryItems.filter((item) => fullHistoryFilter === 'all' || (item.risk_level || 'low').toLowerCase() === fullHistoryFilter).length} of ${fullHistoryItems.length} recorded evaluations`}
+                  </div>
+                </div>
+                <button
+                  aria-label="Close full history modal"
+                  onClick={() => setIsFullHistoryModalOpen(false)}
+                  style={styles.modalClose}
+                  className="modal-close-btn"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={styles.fullHistoryFilterBar}>
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'high', label: 'High' },
+                  { key: 'medium', label: 'Medium' },
+                  { key: 'low', label: 'Low' },
+                ].map((tab) => {
+                  const isActive = fullHistoryFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setFullHistoryFilter(tab.key)}
+                      style={{
+                        ...styles.presetChip,
+                        ...(isActive ? styles.presetChipActive : {}),
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {fullHistoryError ? (
+                <div role="alert" style={styles.predictionError}>{fullHistoryError}</div>
+              ) : fullHistoryLoading ? (
+                <div style={styles.fullHistoryLoadingBox}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.2" className="spin-active" style={{ flexShrink: 0 }}>
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                  </svg>
+                  <span>Loading full evaluation history...</span>
+                </div>
+              ) : (
+                <div style={styles.fullHistoryTableWrapper}>
+                  <table style={styles.historyTable}>
+                    <thead>
+                      <tr style={{ ...styles.historyHeadRow, position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 2 }}>
+                        <th style={styles.historyTh}>SUPPLIER / PRODUCT</th>
+                        <th style={styles.historyTh}>RISK SCORE</th>
+                        <th style={styles.historyTh}>TRUST SCORE</th>
+                        <th style={styles.historyTh}>RISK LEVEL</th>
+                        <th style={{ ...styles.historyTh, textAlign: 'right' }}>TIMESTAMP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fullHistoryItems
+                        .filter((item) => fullHistoryFilter === 'all' || (item.risk_level || 'low').toLowerCase() === fullHistoryFilter)
+                        .map((item) => {
+                          const riskPct = item.risk_score != null
+                            ? Number(item.risk_score)
+                            : Number(item.disruption_probability ?? 0) * 100;
+                          const trustPct = item.trust_score != null
+                            ? Number(item.trust_score)
+                            : Math.max(0, 100 - riskPct);
+                          const level = (item.risk_level || 'low').toLowerCase();
+                          const levelColor = level === 'high' ? '#f87171' : level === 'medium' ? '#fbbf24' : '#34d399';
+                          const supplierLabel = item.supplier_name || item.supplier_id || 'Unknown Supplier';
+                          const productLabel = item.product_name || item.vendor_id || 'Unknown Product';
+
+                          return (
+                            <tr key={item.id} style={styles.historyRow}>
+                              <td style={styles.historyTd}>
+                                <div style={styles.historySupplier}>{supplierLabel}</div>
+                                <div style={styles.historyProduct}>{productLabel}</div>
+                              </td>
+                              <td style={{ ...styles.historyTd, fontWeight: 700, color: levelColor, fontVariantNumeric: 'tabular-nums' }}>
+                                {riskPct.toFixed(1)}%
+                              </td>
+                              <td style={{ ...styles.historyTd, fontWeight: 600, color: '#38bdf8', fontVariantNumeric: 'tabular-nums' }}>
+                                {trustPct.toFixed(1)} <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 400 }}>/ 100</span>
+                              </td>
+                              <td style={styles.historyTd}>
+                                <span style={{ ...styles.riskBadge, ...styles[`risk${level}`], display: 'inline-block', padding: '3px 8px' }}>
+                                  {level.toUpperCase()}
+                                </span>
+                              </td>
+                              <td style={{ ...styles.historyTd, textAlign: 'right', color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '11px' }}>
+                                {formatEvalTimestamp(item.created_at)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
@@ -2725,6 +2787,45 @@ const styles = {
     border: '1px solid rgba(56, 189, 248, 0.25)',
     borderRadius: '6px',
     padding: '4px 10px',
+  },
+  seeAllBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '5px 11px',
+    borderRadius: '6px',
+    border: '1px solid var(--border-subtle)',
+    background: 'var(--bg-card-hover)',
+    color: 'var(--text-main)',
+    fontSize: '11px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+  },
+  fullHistoryFilterBar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+  },
+  fullHistoryLoadingBox: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '10px',
+    padding: '32px',
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    background: 'var(--bg-card-hover)',
+    borderRadius: '10px',
+    border: '1px solid var(--border-subtle)',
+  },
+  fullHistoryTableWrapper: {
+    overflowY: 'auto',
+    overflowX: 'auto',
+    maxHeight: '65vh',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '10px',
   },
   historyTableWrapper: {
     width: '100%',
