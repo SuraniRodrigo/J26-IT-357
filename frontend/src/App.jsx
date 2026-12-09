@@ -77,7 +77,7 @@ class ErrorBoundary extends React.Component {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('inventory');
+  const [activeTab, setActiveTab] = useState('dashboard');
 
   // User Authentication State
   const [user, setUser] = useState({
