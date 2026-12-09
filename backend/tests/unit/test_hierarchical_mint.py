@@ -1,14 +1,11 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.ml.demand.hierarchical_mint import HierarchicalReconciler
+from app.ml.demand.hierarchical_mint import HierarchicalReconciler, ReconciliationMethod
 from app.ml.demand.model import DemandModelService
-from app.schemas.demand import DemandForecastRequest
-from app.services.demand_service import generate_forecast, get_hierarchy_metadata
 
 client = TestClient(app)
 
@@ -43,7 +40,8 @@ def test_hierarchical_reconciler_mathematical_coherence():
     residuals = np.random.RandomState(42).randn(50, 3)
     reconciler.fit_covariance(residuals, shrinkage=0.1)
 
-    for method in ["MinT", "BU", "TD", "OLS"]:
+    methods: list[ReconciliationMethod] = ["MinT", "BU", "TD", "OLS"]
+    for method in methods:
         y_tilde = reconciler.reconcile(y_hat, method=method)
         coherence = reconciler.check_coherence(y_tilde)
         
@@ -72,8 +70,10 @@ def test_demand_model_service_inference():
     assert all(f.forecasted_demand is not None for f in forecast_sku)
 
     # Total aggregate demand must be larger than individual bottom item demand
-    avg_root = sum(f.forecasted_demand for f in forecast_root) / len(forecast_root)
-    avg_sku = sum(f.forecasted_demand for f in forecast_sku) / len(forecast_sku)
+    root_vals = [f.forecasted_demand for f in forecast_root if f.forecasted_demand is not None]
+    sku_vals = [f.forecasted_demand for f in forecast_sku if f.forecasted_demand is not None]
+    avg_root = sum(root_vals) / len(root_vals)
+    avg_sku = sum(sku_vals) / len(sku_vals)
     assert avg_root > avg_sku, "Total cluster demand must exceed individual SKU demand"
 
 

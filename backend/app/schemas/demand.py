@@ -62,6 +62,7 @@ class DemandReconcileResponse(BaseModel):
 class RealProductSchema(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
+    product_id: int | None = None
     product_name: str
     category_name: str
     department_name: str
@@ -203,7 +204,7 @@ class PeriodDemandForecastRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
     target_period: str = Field(..., description="Target month or period name, e.g., 'November 2026', 'December 2026'")
-    horizon_days: int = Field(default=30, ge=7, le=365, description="Forecast horizon in days")
+    horizon_days: int = Field(default=30, ge=7, le=3650, description="Forecast horizon in days")
     product_identifier: str = Field(default="Seamless Athleisure & Active Bralettes", description="Product, silhouette, or category identifier")
     base_monthly_demand: float | None = Field(default=None, description="Optional baseline monthly demand override")
     factors: FactorAnalysisInput = Field(default_factory=FactorAnalysisInput)

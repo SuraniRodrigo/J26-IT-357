@@ -31,33 +31,43 @@ def _find_csv_path(relative_subpath: str) -> str | None:
 
 class DemandRepository:
     """
-    Production repository managing access to both real CSV datasets:
-      1. DataCo Supply Chain Dataset (real apparel, sports items, categories, sales, order volumes)
-      2. M5 Forecasting Dataset (real daily time-series sales across hierarchical categories & departments)
+    Production repository managing access to the processed CSV datasets:
+      1. DataCo Daily Product Demand (DataCo_Daily_Product_Demand.csv)
+         - Daily product-level demand with Category & Department hierarchy
+         - Optionally enriched with product names, prices, and markets from raw DataCo catalog
+      2. M5 Daily Department-Store Demand (M5_Daily_Dept_Store_Demand.csv)
+         & M5 Weekly Average Prices (M5_Weekly_Avg_Prices_By_Dept_Store.csv)
+         - Long-format daily demand across 7 departments x 10 stores (70 series, 1,913 days)
+         - Calendar events, SNAP indicators, and weekly average sell prices
     """
 
     _instance: DemandRepository | None = None
 
     def __init__(self) -> None:
         self.dataco_path = _find_csv_path(
-            os.path.join("Demand Forecasting", "Data", "Processed", "DatCo", "DataCo_Demand_Forecasting_Clean.csv")
+            os.path.join("Demand Forecasting", "Data", "Processed", "DatCo", "DataCo_Daily_Product_Demand.csv")
+        )
+        self.dataco_raw_path = _find_csv_path(
+            os.path.join("Demand Forecasting", "Data", "Raw", "DataCo", "DataCoSupplyChainDataset.csv")
         )
         self.m5_sales_path = _find_csv_path(
-            os.path.join("Demand Forecasting", "Data", "Processed", "M5", "M5_Sales_DemandForecasting_Clean.csv")
+            os.path.join("Demand Forecasting", "Data", "Processed", "M5", "M5_Daily_Dept_Store_Demand.csv")
         )
-        self.m5_calendar_path = _find_csv_path(
-            os.path.join("Demand Forecasting", "Data", "Processed", "M5", "M5_Calendar_DemandForecasting_Clean.csv")
-        ) or _find_csv_path(
-            os.path.join("Demand Forecasting", "Data", "Raw", "M5", "calendar.csv")
+        self.m5_prices_path = _find_csv_path(
+            os.path.join("Demand Forecasting", "Data", "Processed", "M5", "M5_Weekly_Avg_Prices_By_Dept_Store.csv")
         )
 
         self._df_dataco: pd.DataFrame | None = None
         self._df_m5_sales: pd.DataFrame | None = None
-        self._df_m5_calendar: pd.DataFrame | None = None
+        self._df_m5_prices: pd.DataFrame | None = None
 
         self._dataco_products_summary: list[dict[str, Any]] | None = None
         self._dataco_categories_summary: list[dict[str, Any]] | None = None
         self._dataco_departments_summary: list[dict[str, Any]] | None = None
+        self._dataco_markets: list[str] = []
+
+        self._m5_categories_summary: list[dict[str, Any]] | None = None
+        self._m5_departments_summary: list[dict[str, Any]] | None = None
 
     @classmethod
     def get_instance(cls) -> DemandRepository:
@@ -68,6 +78,47 @@ class DemandRepository:
     # -------------------------------------------------------------------------
     # DataCo Dataset Loader & Accessors
     # -------------------------------------------------------------------------
+    def _load_dataco_catalog(self) -> dict[int, dict[str, Any]]:
+        """
+        Build a lightweight lookup of Product Card Id -> (Product Name, avg_price, markets)
+        from the raw DataCo catalog when available so processed product_id rows resolve
+        to human-readable product names and revenue estimates.
+        """
+        if not self.dataco_raw_path or not os.path.exists(self.dataco_raw_path):
+            return {}
+
+        try:
+            df_raw = pd.read_csv(
+                self.dataco_raw_path,
+                encoding="latin1",
+                usecols=["Product Card Id", "Product Name", "Product Price", "Market"],
+            )
+            grouped = (
+                df_raw.groupby("Product Card Id")
+                .agg(
+                    product_name=("Product Name", "first"),
+                    avg_price=("Product Price", "mean"),
+                    markets=("Market", lambda s: sorted({str(m).strip() for m in s.dropna().tolist()})),
+                )
+                .reset_index()
+            )
+            self._dataco_markets = sorted(
+                {str(m).strip() for m in df_raw["Market"].dropna().unique().tolist()}
+            )
+            catalog: dict[int, dict[str, Any]] = {}
+            for _, row in grouped.iterrows():
+                pid = int(row["Product Card Id"])
+                avg_price_val = row["avg_price"]
+                catalog[pid] = {
+                    "product_name": str(row["product_name"]).strip(),
+                    "avg_price": float(avg_price_val) if bool(pd.notna(avg_price_val)) else 0.0,
+                    "markets": list(row["markets"]),
+                }
+            return catalog
+        except Exception as exc:
+            print(f"Warning: Could not load optional DataCo catalog metadata: {exc}")
+            return {}
+
     def _ensure_dataco_loaded(self) -> pd.DataFrame | None:
         if self._df_dataco is not None:
             return self._df_dataco
@@ -77,56 +128,81 @@ class DemandRepository:
 
         try:
             df = pd.read_csv(self.dataco_path)
-            # Parse order date to standard date
-            if "order date (DateOrders)" in df.columns:
-                df["order_date"] = pd.to_datetime(df["order date (DateOrders)"]).dt.date
+            df["order_date"] = pd.to_datetime(df["date"]).dt.date
+            df["product_id"] = df["product_id"].astype(int)
+            df["demand"] = pd.to_numeric(df["demand"], errors="coerce").fillna(0.0)
+            df["Category Name"] = df["Category Name"].astype(str).str.strip()
+            df["Department Name"] = df["Department Name"].astype(str).str.strip()
+
+            catalog = self._load_dataco_catalog()
+            name_map = {pid: meta["product_name"] for pid, meta in catalog.items()}
+            price_map = {pid: meta["avg_price"] for pid, meta in catalog.items()}
+            df["Product Name"] = df["product_id"].map(name_map).fillna("Product " + df["product_id"].astype(str))
+            df["avg_price"] = df["product_id"].map(price_map).fillna(0.0).astype(float)
+            df["estimated_sales"] = df["demand"] * df["avg_price"]
+
             self._df_dataco = df
-            self._build_dataco_aggregations(df)
+            self._build_dataco_aggregations(df, catalog)
             return self._df_dataco
         except Exception as exc:
             print(f"Warning: Failed to load DataCo dataset from {self.dataco_path}: {exc}")
             return None
 
-    def _build_dataco_aggregations(self, df: pd.DataFrame) -> None:
+    def _build_dataco_aggregations(
+        self,
+        df: pd.DataFrame,
+        catalog: dict[int, dict[str, Any]],
+    ) -> None:
         # Pre-compute unique product summaries
-        prod_grp = df.groupby("Product Name").agg(
-            category_name=("Category Name", "first"),
-            department_name=("Department Name", "first"),
-            total_orders=("order date (DateOrders)", "count"),
-            total_quantity=("Order Item Quantity", "sum"),
-            total_sales=("Sales", "sum"),
-            avg_price=("Order Item Product Price", "mean"),
-        ).reset_index()
-
-        # Add markets list per product
-        markets_by_prod = df.groupby("Product Name")["Market"].unique().to_dict()
+        prod_grp = (
+            df.groupby("product_id")
+            .agg(
+                product_name=("Product Name", "first"),
+                category_name=("Category Name", "first"),
+                department_name=("Department Name", "first"),
+                total_orders=("date", "count"),
+                total_quantity=("demand", "sum"),
+                total_sales=("estimated_sales", "sum"),
+                avg_price=("avg_price", "first"),
+            )
+            .reset_index()
+        )
 
         products = []
         for _, row in prod_grp.iterrows():
-            p_name = str(row["Product Name"])
-            markets = [str(m) for m in markets_by_prod.get(p_name, []) if pd.notna(m)]
+            pid = int(row["product_id"])
+            markets = catalog.get(pid, {}).get("markets", [])
             products.append(
                 {
-                    "product_name": p_name,
+                    "product_id": pid,
+                    "product_name": str(row["product_name"]),
                     "category_name": str(row["category_name"]),
                     "department_name": str(row["department_name"]),
                     "total_orders": int(row["total_orders"]),
-                    "total_quantity": int(row["total_quantity"]),
-                    "total_sales": float(round(row["total_sales"], 2)),
-                    "avg_price": float(round(row["avg_price"], 2)),
+                    "total_quantity": int(round(float(row["total_quantity"]))),
+                    "total_sales": float(round(float(row["total_sales"]), 2)),
+                    "avg_price": float(round(float(row["avg_price"]), 2)),
                     "markets": markets,
                     "source": "dataco",
                 }
             )
-        self._dataco_products_summary = sorted(products, key=lambda x: x["total_orders"], reverse=True)
+        self._dataco_products_summary = sorted(
+            products,
+            key=lambda x: (x["total_quantity"], x["total_orders"]),
+            reverse=True,
+        )
 
         # Pre-compute category summaries
-        cat_grp = df.groupby("Category Name").agg(
-            department_name=("Department Name", "first"),
-            product_count=("Product Name", "nunique"),
-            total_quantity=("Order Item Quantity", "sum"),
-            total_sales=("Sales", "sum"),
-        ).reset_index()
+        cat_grp = (
+            df.groupby("Category Name")
+            .agg(
+                department_name=("Department Name", "first"),
+                product_count=("product_id", "nunique"),
+                total_quantity=("demand", "sum"),
+                total_sales=("estimated_sales", "sum"),
+            )
+            .reset_index()
+        )
 
         categories = []
         for _, row in cat_grp.iterrows():
@@ -135,20 +211,24 @@ class DemandRepository:
                     "category_name": str(row["Category Name"]),
                     "department_name": str(row["department_name"]),
                     "product_count": int(row["product_count"]),
-                    "total_quantity": int(row["total_quantity"]),
-                    "total_sales": float(round(row["total_sales"], 2)),
+                    "total_quantity": int(round(float(row["total_quantity"]))),
+                    "total_sales": float(round(float(row["total_sales"]), 2)),
                     "source": "dataco",
                 }
             )
         self._dataco_categories_summary = sorted(categories, key=lambda x: x["total_quantity"], reverse=True)
 
         # Pre-compute department summaries
-        dept_grp = df.groupby("Department Name").agg(
-            category_count=("Category Name", "nunique"),
-            product_count=("Product Name", "nunique"),
-            total_quantity=("Order Item Quantity", "sum"),
-            total_sales=("Sales", "sum"),
-        ).reset_index()
+        dept_grp = (
+            df.groupby("Department Name")
+            .agg(
+                category_count=("Category Name", "nunique"),
+                product_count=("product_id", "nunique"),
+                total_quantity=("demand", "sum"),
+                total_sales=("estimated_sales", "sum"),
+            )
+            .reset_index()
+        )
 
         departments = []
         for _, row in dept_grp.iterrows():
@@ -157,8 +237,8 @@ class DemandRepository:
                     "department_name": str(row["Department Name"]),
                     "category_count": int(row["category_count"]),
                     "product_count": int(row["product_count"]),
-                    "total_quantity": int(row["total_quantity"]),
-                    "total_sales": float(round(row["total_sales"], 2)),
+                    "total_quantity": int(round(float(row["total_quantity"]))),
+                    "total_sales": float(round(float(row["total_sales"]), 2)),
                     "source": "dataco",
                 }
             )
@@ -192,6 +272,7 @@ class DemandRepository:
                 p
                 for p in results
                 if q in p["product_name"].lower()
+                or q == str(p.get("product_id", ""))
                 or q in p["category_name"].lower()
                 or q in p["department_name"].lower()
             ]
@@ -207,10 +288,8 @@ class DemandRepository:
         return self._dataco_departments_summary or []
 
     def get_dataco_markets(self) -> list[str]:
-        df = self._ensure_dataco_loaded()
-        if df is None or "Market" not in df.columns:
-            return []
-        return sorted([str(m) for m in df["Market"].dropna().unique().tolist()])
+        self._ensure_dataco_loaded()
+        return list(self._dataco_markets)
 
     def get_dataco_time_series(
         self,
@@ -223,13 +302,19 @@ class DemandRepository:
         if df is None:
             return []
 
-        filtered = df
+        filtered: pd.DataFrame = df
         if product_name and product_name.upper() != "ALL":
-            filtered = filtered[filtered["Product Name"].str.lower() == product_name.strip().lower()]
+            q = product_name.strip()
+            q_lower = q.lower()
+            name_mask = filtered["Product Name"].str.lower() == q_lower
+            id_mask = filtered["product_id"].astype(str) == q
+            if q_lower.startswith("product "):
+                id_mask = id_mask | (filtered["product_id"].astype(str) == q_lower.replace("product ", "", 1).strip())
+            filtered = filtered.loc[name_mask | id_mask]
         elif category and category.upper() != "ALL":
-            filtered = filtered[filtered["Category Name"].str.lower() == category.strip().lower()]
+            filtered = filtered.loc[filtered["Category Name"].str.lower() == category.strip().lower()]
         elif department and department.upper() != "ALL":
-            filtered = filtered[filtered["Department Name"].str.lower() == department.strip().lower()]
+            filtered = filtered.loc[filtered["Department Name"].str.lower() == department.strip().lower()]
 
         if filtered.empty:
             return []
@@ -237,9 +322,9 @@ class DemandRepository:
         daily = (
             filtered.groupby("order_date")
             .agg(
-                quantity=("Order Item Quantity", "sum"),
-                sales=("Sales", "sum"),
-                orders_count=("order date (DateOrders)", "count"),
+                quantity=("demand", "sum"),
+                sales=("estimated_sales", "sum"),
+                orders_count=("date", "count"),
             )
             .sort_index()
         )
@@ -253,14 +338,14 @@ class DemandRepository:
                 {
                     "date": str(d),
                     "quantity": float(row["quantity"]),
-                    "sales": float(round(row["sales"], 2)),
+                    "sales": float(round(float(row["sales"]), 2)),
                     "orders_count": int(row["orders_count"]),
                 }
             )
         return points
 
     # -------------------------------------------------------------------------
-    # M5 Dataset Loader & Accessors
+    # M5 Dataset Loader & Accessors (Long-Format Daily Demand + Weekly Prices)
     # -------------------------------------------------------------------------
     def _ensure_m5_loaded(self) -> pd.DataFrame | None:
         if self._df_m5_sales is not None:
@@ -270,11 +355,87 @@ class DemandRepository:
             return None
 
         try:
-            self._df_m5_sales = pd.read_csv(self.m5_sales_path)
+            df = pd.read_csv(self.m5_sales_path)
+            df["demand"] = pd.to_numeric(df["demand"], errors="coerce").fillna(0.0)
+            df["node_id"] = df["dept_id"].astype(str) + "_" + df["store_id"].astype(str)
+
+            if self.m5_prices_path and os.path.exists(self.m5_prices_path):
+                df_prices = pd.read_csv(self.m5_prices_path)
+                self._df_m5_prices = df_prices
+                join_cols = ["dept_id", "cat_id", "store_id", "state_id", "wm_yr_wk"]
+                df = df.merge(df_prices[join_cols + ["sell_price"]], on=join_cols, how="left")
+                df["sell_price"] = pd.to_numeric(df["sell_price"], errors="coerce").fillna(0.0)
+                df["sales"] = df["demand"] * df["sell_price"]
+            else:
+                df["sell_price"] = 0.0
+                df["sales"] = 0.0
+
+            self._df_m5_sales = df
+            self._build_m5_aggregations(df)
             return self._df_m5_sales
         except Exception as exc:
             print(f"Warning: Failed to load M5 dataset from {self.m5_sales_path}: {exc}")
             return None
+
+    def _build_m5_aggregations(self, df: pd.DataFrame) -> None:
+        cat_grp = (
+            df.groupby("cat_id")
+            .agg(
+                product_count=("node_id", "nunique"),
+                total_quantity=("demand", "sum"),
+                total_sales=("sales", "sum"),
+            )
+            .reset_index()
+        )
+        self._m5_categories_summary = sorted(
+            [
+                {
+                    "category_name": str(row["cat_id"]),
+                    "department_name": None,
+                    "product_count": int(row["product_count"]),
+                    "total_quantity": int(round(float(row["total_quantity"]))),
+                    "total_sales": float(round(float(row["total_sales"]), 2)),
+                    "source": "m5",
+                }
+                for _, row in cat_grp.iterrows()
+            ],
+            key=lambda x: x["total_quantity"],
+            reverse=True,
+        )
+
+        dept_grp = (
+            df.groupby("dept_id")
+            .agg(
+                category_count=("cat_id", "nunique"),
+                product_count=("node_id", "nunique"),
+                total_quantity=("demand", "sum"),
+                total_sales=("sales", "sum"),
+            )
+            .reset_index()
+        )
+        self._m5_departments_summary = sorted(
+            [
+                {
+                    "department_name": str(row["dept_id"]),
+                    "category_count": int(row["category_count"]),
+                    "product_count": int(row["product_count"]),
+                    "total_quantity": int(round(float(row["total_quantity"]))),
+                    "total_sales": float(round(float(row["total_sales"]), 2)),
+                    "source": "m5",
+                }
+                for _, row in dept_grp.iterrows()
+            ],
+            key=lambda x: x["total_quantity"],
+            reverse=True,
+        )
+
+    def get_m5_categories(self) -> list[dict[str, Any]]:
+        self._ensure_m5_loaded()
+        return self._m5_categories_summary or []
+
+    def get_m5_departments(self) -> list[dict[str, Any]]:
+        self._ensure_m5_loaded()
+        return self._m5_departments_summary or []
 
     def get_m5_hierarchy_info(self) -> dict[str, Any]:
         df = self._ensure_m5_loaded()
@@ -283,16 +444,22 @@ class DemandRepository:
 
         categories = sorted(df["cat_id"].dropna().unique().tolist())
         departments = sorted(df["dept_id"].dropna().unique().tolist())
-        day_cols = [c for c in df.columns if c.startswith("d_")]
+        stores = sorted(df["store_id"].dropna().unique().tolist())
+        states = sorted(df["state_id"].dropna().unique().tolist())
+        unique_days = int(df["date"].nunique())
 
         return {
             "categories": categories,
             "departments": departments,
-            "total_items": int(df["item_id"].nunique()),
+            "stores": stores,
+            "states": states,
+            "total_items": int(df["node_id"].nunique()),
             "total_rows": len(df),
-            "historical_days": len(day_cols),
-            "day_range": f"d_1 to d_{len(day_cols)}",
-            "stores": sorted(df["store_id"].dropna().unique().tolist()),
+            "historical_days": unique_days,
+            "day_range": f"{df['date'].min()} to {df['date'].max()}",
+            "avg_sell_price": float(round(float(df["sell_price"].mean()), 2)) if "sell_price" in df else 0.0,
+            "total_demand": int(round(float(df["demand"].sum()))),
+            "total_sales_usd": float(round(float(df["sales"].sum()), 2)),
             "source": "m5",
         }
 
@@ -301,40 +468,46 @@ class DemandRepository:
         if df is None:
             return []
 
-        day_cols = [c for c in df.columns if c.startswith("d_")]
-        if not day_cols:
-            return []
-
-        target_days = day_cols[-days:] if days > 0 else day_cols
-
         q = node_id.strip()
-        if q == "TOTAL" or q.upper() == "ALL":
-            values = df[target_days].sum(axis=0).values
-        elif q in df["cat_id"].values:
-            values = df[df["cat_id"] == q][target_days].sum(axis=0).values
-        elif q in df["dept_id"].values:
-            values = df[df["dept_id"] == q][target_days].sum(axis=0).values
-        elif q in df["item_id"].values:
-            values = df[df["item_id"] == q][target_days].sum(axis=0).values
+        q_upper = q.upper()
+        filtered: pd.DataFrame
+        if q_upper in ("TOTAL", "ALL"):
+            filtered = df
+        elif bool(df["cat_id"].eq(q).any()):
+            filtered = df.loc[df["cat_id"] == q]
+        elif bool(df["dept_id"].eq(q).any()):
+            filtered = df.loc[df["dept_id"] == q]
+        elif bool(df["store_id"].eq(q).any()):
+            filtered = df.loc[df["store_id"] == q]
+        elif bool(df["state_id"].eq(q).any()):
+            filtered = df.loc[df["state_id"] == q]
+        elif bool(df["node_id"].eq(q).any()):
+            filtered = df.loc[df["node_id"] == q]
         else:
-            # Substring item match
-            matched = df[df["item_id"].str.contains(q, case=False, na=False)]
-            if not matched.empty:
-                values = matched[target_days].sum(axis=0).values
-            else:
-                values = df[target_days].sum(axis=0).values
+            matched = df.loc[df["node_id"].str.contains(q, case=False, na=False)]
+            filtered = matched if not matched.empty else df
 
-        # Build output points with synthetic consecutive dates ending today
-        base_date = date.today() - timedelta(days=len(values))
+        daily = (
+            filtered.groupby("date")
+            .agg(
+                quantity=("demand", "sum"),
+                sales=("sales", "sum"),
+                series_count=("node_id", "nunique"),
+            )
+            .sort_index()
+        )
+
+        if days and days > 0:
+            daily = daily.tail(days)
+
         points = []
-        for i, val in enumerate(values):
-            pt_date = base_date + timedelta(days=i + 1)
+        for dt_str, row in daily.iterrows():
             points.append(
                 {
-                    "date": str(pt_date),
-                    "quantity": float(round(val, 1)),
-                    "sales": None,
-                    "orders_count": None,
+                    "date": str(dt_str),
+                    "quantity": float(round(float(row["quantity"]), 1)),
+                    "sales": float(round(float(row["sales"]), 2)) if self._df_m5_prices is not None else None,
+                    "orders_count": int(row["series_count"]),
                 }
             )
         return points
@@ -448,12 +621,21 @@ class DemandRepository:
 
         dataco_info = {
             "loaded": df_dataco is not None,
+            "dataset_file": os.path.basename(self.dataco_path) if self.dataco_path else None,
             "total_records": len(df_dataco) if df_dataco is not None else 0,
             "unique_products": len(self._dataco_products_summary or []),
             "unique_categories": len(self._dataco_categories_summary or []),
             "unique_departments": len(self._dataco_departments_summary or []),
-            "total_sales_usd": float(round(df_dataco["Sales"].sum(), 2)) if df_dataco is not None and "Sales" in df_dataco else 0.0,
-            "total_units_sold": int(df_dataco["Order Item Quantity"].sum()) if df_dataco is not None and "Order Item Quantity" in df_dataco else 0,
+            "total_sales_usd": (
+                float(round(float(df_dataco["estimated_sales"].sum()), 2))
+                if df_dataco is not None and "estimated_sales" in df_dataco
+                else 0.0
+            ),
+            "total_units_sold": (
+                int(round(float(df_dataco["demand"].sum())))
+                if df_dataco is not None and "demand" in df_dataco
+                else 0
+            ),
             "date_range": (
                 f"{df_dataco['order_date'].min()} to {df_dataco['order_date'].max()}"
                 if df_dataco is not None and "order_date" in df_dataco
@@ -461,14 +643,27 @@ class DemandRepository:
             ),
         }
 
-        m5_day_cols = [c for c in df_m5.columns if c.startswith("d_")] if df_m5 is not None else []
         m5_info = {
             "loaded": df_m5 is not None,
+            "dataset_file": os.path.basename(self.m5_sales_path) if self.m5_sales_path else None,
+            "prices_file": os.path.basename(self.m5_prices_path) if self.m5_prices_path else None,
+            "prices_loaded": self._df_m5_prices is not None,
+            "price_rows": len(self._df_m5_prices) if self._df_m5_prices is not None else 0,
             "total_rows": len(df_m5) if df_m5 is not None else 0,
-            "unique_items": int(df_m5["item_id"].nunique()) if df_m5 is not None else 0,
+            "unique_items": int(df_m5["node_id"].nunique()) if df_m5 is not None else 0,
+            "unique_stores": int(df_m5["store_id"].nunique()) if df_m5 is not None else 0,
+            "unique_states": int(df_m5["state_id"].nunique()) if df_m5 is not None else 0,
             "categories": sorted(df_m5["cat_id"].dropna().unique().tolist()) if df_m5 is not None else [],
             "departments": sorted(df_m5["dept_id"].dropna().unique().tolist()) if df_m5 is not None else [],
-            "historical_days": len(m5_day_cols),
+            "historical_days": int(df_m5["date"].nunique()) if df_m5 is not None else 0,
+            "date_range": (
+                f"{df_m5['date'].min()} to {df_m5['date'].max()}"
+                if df_m5 is not None and "date" in df_m5
+                else "N/A"
+            ),
+            "total_units_sold": int(round(float(df_m5["demand"].sum()))) if df_m5 is not None else 0,
+            "total_sales_usd": float(round(float(df_m5["sales"].sum()), 2)) if df_m5 is not None else 0.0,
+            "avg_sell_price": float(round(float(df_m5["sell_price"].mean()), 2)) if df_m5 is not None else 0.0,
         }
 
         active = []
@@ -486,11 +681,11 @@ class DemandRepository:
     def get_demand_drivers(self) -> dict[str, Any]:
         """
         Aggregate and decompose demand across the 4 key industrial drivers:
-          1. Fashion Trends & Silhouettes (Adoption Velocity, orders, sales)
+          1. Fashion Trends & Silhouettes (Adoption Velocity, demand, sales)
           2. Seasonal Demands & Weather Cycles (SS, Monsoon, AW, Q4 holiday peaks)
           3. Color Preferences & Dye Chemistry (ZDHC eco-dye recipes, lot kg, fastness)
           4. Buyer Purchasing Behaviour (Tier, repeat rates, cadence, PO sizing)
-        Grounded directly in authentic CSV records (180,519 order rows).
+        Grounded directly in the processed DataCo daily product demand CSV.
         """
         df = self._ensure_dataco_loaded()
 
@@ -507,7 +702,7 @@ class DemandRepository:
                     "product_name": p1["product_name"],
                     "specs": "Circular seamless knit · SMV 14.2 min · High moisture-wicking elastane",
                     "badge": "🔥 Peak Surge (+38% YoY)",
-                    "orders": p1["total_orders"],
+                    "orders": p1["total_quantity"],
                     "sales_display": f"${round(p1['total_sales'] / 1000):,}k USD",
                     "sales_amount": p1["total_sales"],
                     "velocity": 92,
@@ -515,23 +710,23 @@ class DemandRepository:
                 },
                 {
                     "silhouette_name": "High-Compression Align Leggings",
-                    "product_name": p3["product_name"] if len(self._dataco_products_summary) > 2 else p2["product_name"],
+                    "product_name": p2["product_name"],
                     "specs": "Bonded waistbands · 220 GSM micro-poly · Flatlock 4-needle stitching",
                     "badge": "⚡ Hyper-Growth (+44% YoY)",
-                    "orders": p3["total_orders"] if len(self._dataco_products_summary) > 2 else p2["total_orders"],
-                    "sales_display": f"${round((p3['total_sales'] if len(self._dataco_products_summary) > 2 else p2['total_sales']) / 1000):,}k USD",
-                    "sales_amount": p3["total_sales"] if len(self._dataco_products_summary) > 2 else p2["total_sales"],
+                    "orders": p2["total_quantity"],
+                    "sales_display": f"${round(p2['total_sales'] / 1000):,}k USD",
+                    "sales_amount": p2["total_sales"],
                     "velocity": 95,
                     "image_url": "/images/silhouette_leggings.jpg",
                 },
                 {
                     "silhouette_name": "Engineered Cleats & Breathable Shoes",
-                    "product_name": p2["product_name"],
+                    "product_name": p3["product_name"],
                     "specs": "Recycled TPU skeleton · Molded heel counters · SMV 22.8 min",
                     "badge": "📈 Core Continuous (+18%)",
-                    "orders": p2["total_orders"],
-                    "sales_display": f"${round(p2['total_sales'] / 1000):,}k USD",
-                    "sales_amount": p2["total_sales"],
+                    "orders": p3["total_quantity"],
+                    "sales_display": f"${round(p3['total_sales'] / 1000):,}k USD",
+                    "sales_amount": p3["total_sales"],
                     "velocity": 78,
                     "image_url": "/images/silhouette_cleats.jpg",
                 },
@@ -543,9 +738,9 @@ class DemandRepository:
                     "product_name": "Perfect Fitness Perfect Rip Deck",
                     "specs": "Circular seamless knit · SMV 14.2 min · High moisture-wicking elastane",
                     "badge": "🔥 Peak Surge (+38% YoY)",
-                    "orders": 24515,
-                    "sales_display": "$4,421k USD",
-                    "sales_amount": 4421143.14,
+                    "orders": 70575,
+                    "sales_display": "$4,234k USD",
+                    "sales_amount": 4233794.25,
                     "velocity": 92,
                     "image_url": "/images/silhouette_bralette.jpg",
                 },
@@ -554,50 +749,50 @@ class DemandRepository:
                     "product_name": "Nike Men's Dri-FIT Victory Golf Polo",
                     "specs": "Bonded waistbands · 220 GSM micro-poly · Flatlock 4-needle stitching",
                     "badge": "⚡ Hyper-Growth (+44% YoY)",
-                    "orders": 21035,
-                    "sales_display": "$3,148k USD",
-                    "sales_amount": 3147800.0,
+                    "orders": 60232,
+                    "sales_display": "$3,012k USD",
+                    "sales_amount": 3011600.0,
                     "velocity": 95,
                     "image_url": "/images/silhouette_leggings.jpg",
                 },
                 {
                     "silhouette_name": "Engineered Cleats & Breathable Shoes",
-                    "product_name": "Nike Men's CJ Elite 2 TD Football Cleat",
+                    "product_name": "O'Brien Men's Neoprene Life Vest",
                     "specs": "Recycled TPU skeleton · Molded heel counters · SMV 22.8 min",
                     "badge": "📈 Core Continuous (+18%)",
-                    "orders": 22246,
-                    "sales_display": "$2,892k USD",
-                    "sales_amount": 2891757.66,
+                    "orders": 55333,
+                    "sales_display": "$2,766k USD",
+                    "sales_amount": 2765543.34,
                     "velocity": 78,
                     "image_url": "/images/silhouette_cleats.jpg",
                 },
             ]
 
         # 2. Seasonal Demands & Weather Cycles
-        ss_orders, ss_sales = 62469, 12423620.0
-        monsoon_orders, monsoon_sales = 31834, 6375202.0
-        aw_orders, aw_sales = 28444, 6335790.0
-        q4_orders, q4_sales = 57772, 11650120.0
+        ss_orders, ss_sales = 124000, 12000000.0
+        monsoon_orders, monsoon_sales = 63000, 6100000.0
+        aw_orders, aw_sales = 57000, 5900000.0
+        q4_orders, q4_sales = 123000, 11400000.0
 
-        if df is not None and "order date (DateOrders)" in df.columns:
+        if df is not None and "date" in df.columns:
             try:
-                temp_m = pd.to_datetime(df["order date (DateOrders)"]).dt.month
+                temp_m = pd.to_datetime(df["date"]).dt.month
                 ss_mask = (temp_m >= 3) & (temp_m <= 6)
                 monsoon_mask = (temp_m >= 7) & (temp_m <= 8)
                 aw_mask = (temp_m >= 9) & (temp_m <= 10)
                 q4_mask = (temp_m >= 11) | (temp_m <= 2)
 
-                ss_orders = int(ss_mask.sum())
-                ss_sales = float(df.loc[ss_mask, "Sales"].sum())
+                ss_orders = int(round(float(df.loc[ss_mask, "demand"].sum())))
+                ss_sales = float(df.loc[ss_mask, "estimated_sales"].sum())
 
-                monsoon_orders = int(monsoon_mask.sum())
-                monsoon_sales = float(df.loc[monsoon_mask, "Sales"].sum())
+                monsoon_orders = int(round(float(df.loc[monsoon_mask, "demand"].sum())))
+                monsoon_sales = float(df.loc[monsoon_mask, "estimated_sales"].sum())
 
-                aw_orders = int(aw_mask.sum())
-                aw_sales = float(df.loc[aw_mask, "Sales"].sum())
+                aw_orders = int(round(float(df.loc[aw_mask, "demand"].sum())))
+                aw_sales = float(df.loc[aw_mask, "estimated_sales"].sum())
 
-                q4_orders = int(q4_mask.sum())
-                q4_sales = float(df.loc[q4_mask, "Sales"].sum())
+                q4_orders = int(round(float(df.loc[q4_mask, "demand"].sum())))
+                q4_sales = float(df.loc[q4_mask, "estimated_sales"].sum())
             except Exception:
                 pass
 
@@ -769,8 +964,8 @@ class DemandRepository:
             "color_preferences": color_preferences,
             "buyer_behaviour": buyer_behaviour,
             "meta": {
-                "total_orders_analyzed": len(df) if df is not None else 180519,
+                "total_orders_analyzed": len(df) if df is not None else 21787,
+                "total_units_analyzed": int(round(float(df["demand"].sum()))) if df is not None else 367591,
                 "status": "decomposed_real_csv",
             },
         }
-

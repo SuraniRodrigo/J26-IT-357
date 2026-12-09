@@ -53,9 +53,14 @@ def reconcile_hierarchy(request: DemandReconcileRequest) -> DemandReconcileRespo
         raise ValueError("Forecast horizon must be positive.")
 
     service = DemandModelService.get_instance()
-    method_val: ReconciliationMethod = request.reconciliation_method  # type: ignore[assignment]
-    if method_val not in ["MinT", "BU", "TD", "MO", "OLS"]:
-        method_val = "MinT"
+    valid_methods: dict[str, ReconciliationMethod] = {
+        "MinT": "MinT",
+        "BU": "BU",
+        "TD": "TD",
+        "MO": "MO",
+        "OLS": "OLS",
+    }
+    method_val: ReconciliationMethod = valid_methods.get(request.reconciliation_method, "MinT")
 
     res = service.reconcile_hierarchy_all(
         horizon_days=request.forecast_horizon_days,
@@ -122,18 +127,8 @@ def get_real_categories(source: str = "dataco") -> list[RealCategorySchema]:
     """
     repo = DemandRepository.get_instance()
     if source.lower() == "m5":
-        m5_info = repo.get_m5_hierarchy_info()
-        return [
-            RealCategorySchema(
-                category_name=cat,
-                department_name=None,
-                product_count=0,
-                total_quantity=0,
-                total_sales=0.0,
-                source="m5",
-            )
-            for cat in m5_info.get("categories", [])
-        ]
+        raw_m5_cats = repo.get_m5_categories()
+        return [RealCategorySchema(**c) for c in raw_m5_cats]
 
     raw_cats = repo.get_dataco_categories()
     return [RealCategorySchema(**c) for c in raw_cats]
@@ -145,18 +140,8 @@ def get_real_departments(source: str = "dataco") -> list[RealDepartmentSchema]:
     """
     repo = DemandRepository.get_instance()
     if source.lower() == "m5":
-        m5_info = repo.get_m5_hierarchy_info()
-        return [
-            RealDepartmentSchema(
-                department_name=dept,
-                category_count=0,
-                product_count=0,
-                total_quantity=0,
-                total_sales=0.0,
-                source="m5",
-            )
-            for dept in m5_info.get("departments", [])
-        ]
+        raw_m5_depts = repo.get_m5_departments()
+        return [RealDepartmentSchema(**d) for d in raw_m5_depts]
 
     raw_depts = repo.get_dataco_departments()
     return [RealDepartmentSchema(**d) for d in raw_depts]

@@ -1,19 +1,9 @@
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.repositories.demand_repository import DemandRepository
-from app.services.demand_service import (
-    generate_forecast,
-    get_datasets_summary,
-    get_real_categories,
-    get_real_departments,
-    get_real_historical,
-    get_real_products,
-)
-from app.schemas.demand import DemandForecastRequest, DemandReconcileRequest
 
 client = TestClient(app)
 
@@ -109,7 +99,7 @@ def test_api_historical_observations_endpoint():
 
 def test_api_dataset_summary_endpoint():
     """
-    Test GET /api/demand/dataset-summary endpoint.
+    Test GET /api/demand/dataset-summary endpoint for the processed DataCo and M5 CSVs.
     """
     res = client.get("/api/demand/dataset-summary")
     assert res.status_code == 200
@@ -117,7 +107,53 @@ def test_api_dataset_summary_endpoint():
     assert "dataco" in summary
     assert "m5" in summary
     assert summary["dataco"]["loaded"] is True
-    assert summary["dataco"]["total_records"] > 100000
+    assert summary["dataco"]["dataset_file"] == "DataCo_Daily_Product_Demand.csv"
+    assert summary["dataco"]["total_records"] > 20000
+    assert summary["dataco"]["unique_products"] > 100
+    assert summary["m5"]["loaded"] is True
+    assert summary["m5"]["dataset_file"] == "M5_Daily_Dept_Store_Demand.csv"
+    assert summary["m5"]["prices_loaded"] is True
+    assert summary["m5"]["total_rows"] > 100000
+    assert summary["m5"]["unique_items"] == 70
+    assert summary["m5"]["historical_days"] == 1913
+
+
+def test_api_m5_categories_departments_and_historical():
+    """
+    Test M5 categories, departments, and historical time series using the new
+    M5_Daily_Dept_Store_Demand.csv and M5_Weekly_Avg_Prices_By_Dept_Store.csv datasets.
+    """
+    res_cat = client.get("/api/demand/categories?source=m5")
+    assert res_cat.status_code == 200
+    cats = res_cat.json()
+    assert len(cats) == 3
+    assert all(c["total_quantity"] > 0 and c["total_sales"] > 0 for c in cats)
+
+    res_dept = client.get("/api/demand/departments?source=m5")
+    assert res_dept.status_code == 200
+    depts = res_dept.json()
+    assert len(depts) == 7
+    assert all(d["total_quantity"] > 0 and d["total_sales"] > 0 for d in depts)
+
+    res_hist = client.get("/api/demand/historical?identifier=FOODS_1_CA_1&source=m5&days=30")
+    assert res_hist.status_code == 200
+    hist = res_hist.json()
+    assert hist["source"] == "m5"
+    assert len(hist["data_points"]) == 30
+    assert hist["total_quantity"] > 0
+    assert hist["data_points"][0]["sales"] is not None and hist["data_points"][0]["sales"] > 0
+
+
+def test_api_dataco_product_id_lookup():
+    """
+    Test querying DataCo historical observations directly by numeric product_id.
+    """
+    res = client.get("/api/demand/historical?identifier=502&source=dataco&days=30")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["source"] == "dataco"
+    assert len(data["data_points"]) == 30
+    assert data["total_quantity"] > 0
 
 
 def test_api_reconcile_endpoint():
@@ -134,7 +170,7 @@ def test_api_reconcile_endpoint():
     data = res.json()
     assert data["reconciliation_method"] == "MinT"
     assert data["is_coherent"] is True
-    assert len(data["nodes"]) > 0
+    assert len(data["nodes"]) == 81
     assert data["root_total_forecast"] > 0
 
 

@@ -153,6 +153,7 @@ class DemandModelService:
         # ---------------------------------------------------------------------
         # Hierarchical Reconciled Forecast via trained M5 MinT engine
         # ---------------------------------------------------------------------
+        assert self.artifact is not None
         reconciler: HierarchicalReconciler = self.artifact["reconciler"]
         forecasters = self.artifact["forecasters"]
         T_hist = self.artifact["T_hist"]
@@ -265,6 +266,23 @@ class DemandModelService:
                 "datasets": summary,
             }
 
+        categories = self.artifact.get("categories") or [
+            n for n in self.artifact["node_names"] if n in ["FOODS", "HOBBIES", "HOUSEHOLD"]
+        ]
+        departments = self.artifact.get("departments") or [
+            n
+            for n in self.artifact["node_names"]
+            if "_" in n
+            and not n.startswith("FOODS_1_")
+            and not n.startswith("HOBBIES_1_")
+            and not n.startswith("HOUSEHOLD_1_")
+            and not n.startswith("FOODS_2_")
+            and not n.startswith("FOODS_3_")
+            and not n.startswith("HOBBIES_2_")
+            and not n.startswith("HOUSEHOLD_2_")
+            and len(n.split("_")) == 2
+        ]
+
         return {
             "model_name": self.artifact.get("model_name"),
             "version": self.artifact.get("version"),
@@ -273,20 +291,14 @@ class DemandModelService:
             "historical_days": self.artifact["T_hist"],
             "available_methods": ["MinT", "BU", "TD", "MO", "OLS"],
             "root_node": "TOTAL",
-            "categories": [n for n in self.artifact["node_names"] if n in ["FOODS", "HOBBIES", "HOUSEHOLD"]],
-            "departments": [
-                n
-                for n in self.artifact["node_names"]
-                if "_" in n
-                and not n.startswith("FOODS_1_")
-                and not n.startswith("HOBBIES_1_")
-                and not n.startswith("HOUSEHOLD_1_")
-                and not n.startswith("FOODS_2_")
-                and not n.startswith("FOODS_3_")
-                and not n.startswith("HOBBIES_2_")
-                and not n.startswith("HOUSEHOLD_2_")
-                and len(n.split("_")) == 2
-            ],
+            "categories": categories,
+            "departments": departments,
+            "stores": self.artifact.get("stores", []),
+            "states": self.artifact.get("states", []),
+            "bottom_level_granularity": self.artifact.get("bottom_level_granularity", "dept_store"),
+            "first_historical_date": self.artifact.get("first_historical_date"),
+            "last_historical_date": self.artifact.get("last_historical_date"),
+            "dataset_files": self.artifact.get("dataset_files", []),
             "sample_bottom_skus": self.artifact["bottom_names"][:5],
             "real_datasets": summary,
         }

@@ -281,8 +281,9 @@ const FALLBACK_DEMAND_DRIVERS = {
 
 // Date anchors for future prediction constraint
 const TODAY_ANCHOR = new Date();
-const CURRENT_YEAR = TODAY_ANCHOR.getFullYear(); // 2026
-const CURRENT_MONTH_IDX = TODAY_ANCHOR.getMonth(); // 0-based: 0=Jan ... 9=Oct ... 11=Dec
+const CURRENT_YEAR = TODAY_ANCHOR.getFullYear();
+const CURRENT_MONTH_IDX = TODAY_ANCHOR.getMonth(); // 0-based: 0=Jan ... 11=Dec
+const CURRENT_MONTH_NAME = TODAY_ANCHOR.toLocaleString('en-US', { month: 'long' });
 const TODAY_ISO_DATE = TODAY_ANCHOR.toISOString().split('T')[0];
 
 const ALL_12_MONTHS = [
@@ -309,14 +310,13 @@ export default function DemandForecastingView({ onNavigate }) {
 
   // Period & Multi-Factor Demand Forecasting to Inventory States (User-selectable, no auto-fill)
   const [planningMode, setPlanningMode] = useState('month'); // 'month' (Month Only Option) | 'duration' (Time Duration Option)
-  const [durationStartMonth, setDurationStartMonth] = useState(''); // Empty: user selects start month (e.g. March)
-  const [durationEndMonth, setDurationEndMonth] = useState(''); // Empty: user selects end month (e.g. June)
-  const [durationStartYear, setDurationStartYear] = useState('2026');
-  const [durationEndYear, setDurationEndYear] = useState('2026');
-  const [selectedMonth, setSelectedMonth] = useState(''); // Empty: user must select from future months or custom
+  const [durationStartMonth, setDurationStartMonth] = useState(''); // Empty: user selects start month
+  const [durationEndMonth, setDurationEndMonth] = useState(''); // Empty: user selects end month
+  const [durationStartYear, setDurationStartYear] = useState(''); // Empty: user must select start year
+  const [durationEndYear, setDurationEndYear] = useState(''); // Empty: user must select end year
+  const [selectedMonth, setSelectedMonth] = useState(''); // Empty: user must select planning month or custom
   const [customPeriodName, setCustomPeriodName] = useState(''); // Empty: user inputs if custom selected
-  const [selectedYear, setSelectedYear] = useState('2026'); // Selectable: 2026, 2027, 2028
-  const [periodHorizonDays, setPeriodHorizonDays] = useState(30);
+  const [selectedYear, setSelectedYear] = useState(''); // Empty: user must select year
   const [periodProduct, setPeriodProduct] = useState(''); // Empty: user must select product
   const [periodCurrentStock, setPeriodCurrentStock] = useState(''); // Auto-filled from dataset details upon product selection
   const [factorTrendGrowth, setFactorTrendGrowth] = useState(25); // +25%
@@ -538,8 +538,15 @@ export default function DemandForecastingView({ onNavigate }) {
 
   // Calculate duration info across 2 selected months (From Month to To Month)
   const calculateMonthDurationInfo = useCallback((startM, endM, startY, endY) => {
-    if (!startM || !endM) {
-      return { isValid: false, monthsCount: 0, daysCount: 0, label: '', avgSeason: 1.20, error: 'Please select both start and end months.' };
+    if (!startM || !endM || !startY || !endY) {
+      return {
+        isValid: false,
+        monthsCount: 0,
+        daysCount: 0,
+        label: '',
+        avgSeason: 1.20,
+        error: 'Please select FROM Month, FROM Year, TO Month, and TO Year.',
+      };
     }
     const MONTH_ORDER = [
       'January', 'February', 'March', 'April', 'May', 'June',
@@ -551,13 +558,24 @@ export default function DemandForecastingView({ onNavigate }) {
       return { isValid: false, monthsCount: 0, daysCount: 0, label: '', avgSeason: 1.20, error: 'Invalid month selected.' };
     }
 
-    const sy = Number(startY) || 2026;
-    const ey = Number(endY) || sy;
+    const sy = Number(startY);
+    const ey = Number(endY);
 
-    if (sy === 2026 && sIdx <= CURRENT_MONTH_IDX) {
+    if (sy < CURRENT_YEAR || ey < CURRENT_YEAR) {
       return {
         isValid: false,
-        error: 'In 2026, start month must be a future month (November 2026 onwards). Past dates cannot be selected for future predictions.',
+        error: `Planning year must be ${CURRENT_YEAR} or later.`,
+        monthsCount: 0,
+        daysCount: 0,
+        label: '',
+        avgSeason: 1.20,
+      };
+    }
+
+    if (sy === CURRENT_YEAR && sIdx < CURRENT_MONTH_IDX) {
+      return {
+        isValid: false,
+        error: `In ${CURRENT_YEAR}, start month must be ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later. Past months cannot be selected.`,
         monthsCount: 0,
         daysCount: 0,
         label: '',
@@ -675,13 +693,22 @@ export default function DemandForecastingView({ onNavigate }) {
   const handleCalculatePeriodForecast = async () => {
     if (planningMode === 'month') {
       if (!selectedMonth) {
-        setPeriodValidationError('Please select a future planning month or choose a custom future period.');
+        setPeriodValidationError('Please select a target planning month or choose a custom period.');
         return;
       }
-      if (selectedYear === '2026') {
+      if (!selectedYear || selectedYear.trim().length !== 4 || Number.isNaN(Number(selectedYear))) {
+        setPeriodValidationError('Please enter a valid 4-digit planning year.');
+        return;
+      }
+      const numSelectedYear = Number(selectedYear);
+      if (numSelectedYear < CURRENT_YEAR) {
+        setPeriodValidationError(`Planning year must be ${CURRENT_YEAR} or later.`);
+        return;
+      }
+      if (numSelectedYear === CURRENT_YEAR) {
         const found = ALL_12_MONTHS.find((m) => m.value === selectedMonth);
-        if (found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
-          setPeriodValidationError('Cannot select a past month for future prediction. In 2026, only future dates (November 2026 onwards) can be selected.');
+        if (found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
+          setPeriodValidationError(`Cannot select a past month. In ${CURRENT_YEAR}, please choose ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or a future year.`);
           return;
         }
       }
@@ -690,14 +717,14 @@ export default function DemandForecastingView({ onNavigate }) {
         return;
       }
     } else {
-      if (!durationStartMonth || !durationEndMonth) {
-        setPeriodValidationError('Please select both a FROM Month and a TO Month to calculate the time duration.');
+      if (!durationStartMonth || !durationStartYear || !durationEndMonth || !durationEndYear) {
+        setPeriodValidationError('Please select FROM Month, FROM Year, TO Month, and TO Year to calculate the duration.');
         return;
       }
-      if (durationStartYear === '2026') {
+      if (Number(durationStartYear) === CURRENT_YEAR) {
         const sFound = ALL_12_MONTHS.find((m) => m.value === durationStartMonth);
-        if (sFound && sFound.monthIdx <= CURRENT_MONTH_IDX) {
-          setPeriodValidationError('In 2026, start month must be a future month (November 2026 onwards). Past months cannot be selected.');
+        if (sFound && sFound.monthIdx < CURRENT_MONTH_IDX) {
+          setPeriodValidationError(`In ${CURRENT_YEAR}, start month must be ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later.`);
           return;
         }
       }
@@ -716,16 +743,19 @@ export default function DemandForecastingView({ onNavigate }) {
     setPeriodValidationError('');
     setIsCalculatingPeriod(true);
 
-    let horizon = Number(periodHorizonDays);
+    let horizon = 30;
     let fullPeriodLabel = '';
     let seasonMultiplierToUse = Number(factorSeasonMultiplier);
 
     if (planningMode === 'month') {
+      const foundMonth = ALL_12_MONTHS.find((m) => m.value === selectedMonth);
       const baseLabel = selectedMonth === 'CUSTOM'
         ? `${customPeriodName.trim()} (${selectedYear})`
         : `${selectedMonth} ${selectedYear}`;
       fullPeriodLabel = baseLabel;
-      horizon = Number(periodHorizonDays);
+      horizon = foundMonth && foundMonth.monthIdx !== 99
+        ? new Date(Number(selectedYear), foundMonth.monthIdx + 1, 0).getDate()
+        : 30;
       seasonMultiplierToUse = Number(factorSeasonMultiplier);
     } else {
       const durInfo = calculateMonthDurationInfo(durationStartMonth, durationEndMonth, durationStartYear, durationEndYear);
@@ -1366,7 +1396,7 @@ export default function DemandForecastingView({ onNavigate }) {
 
       if (res && res.is_coherent) {
         setSimulationLog(
-          `Live MinT Reconciliation Verified: ${res.nodes?.length || 46} hierarchy nodes reconciled across categories & departments. Max discrepancy: ${res.max_discrepancy.toFixed(4)}% (Root Sum: ${res.root_total_forecast?.toLocaleString()} units).`
+          `Live MinT Reconciliation Verified: ${res.nodes?.length || 81} hierarchy nodes reconciled across categories & departments. Max discrepancy: ${res.max_discrepancy.toFixed(4)}% (Root Sum: ${res.root_total_forecast?.toLocaleString()} units).`
         );
       } else {
         setSimulationLog(`Reconciliation completed across real CSV production tree using ${reconciliationMethod}.`);
@@ -2261,12 +2291,12 @@ export default function DemandForecastingView({ onNavigate }) {
           </div>
           <div style={styles.kpiMainRow}>
             <span style={styles.kpiVal}>
-              {(datasetSummary?.dataco?.total_units_sold || 384079).toLocaleString()}
+              {(datasetSummary?.dataco?.total_units_sold || 367591).toLocaleString()}
             </span>
             <span style={styles.unitLabel}>Units Recorded</span>
           </div>
           <div style={styles.kpiSub}>
-            ${(datasetSummary?.dataco?.total_sales_usd ? (datasetSummary.dataco.total_sales_usd / 1000000).toFixed(1) : '36.8')}M USD historical revenue across 180,519 orders
+            ${(datasetSummary?.dataco?.total_sales_usd ? (datasetSummary.dataco.total_sales_usd / 1000000).toFixed(1) : '35.2')}M USD historical revenue across {(datasetSummary?.dataco?.total_records || 21787).toLocaleString()} daily demand records
           </div>
         </div>
 
@@ -3710,18 +3740,18 @@ export default function DemandForecastingView({ onNavigate }) {
               </div>
             </div>
 
-            {/* Mode 1: Month Only Option (Future Prediction Month & Custom Window) */}
+            {/* Mode 1: Month Only Option (Single Month & Year — No 30/60/90 Horizon Selector) */}
             {planningMode === 'month' && (
               <>
-                <div style={styles.inputRowGrid}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
                   <div style={styles.inputFieldGroup}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <label style={styles.inputLabel}>
-                        TARGET PLANNING MONTH {selectedYear === '2026' ? '(FUTURE PREDICTION ONLY)' : '(ALL 12 MONTHS)'}
+                        TARGET PLANNING MONTH {Number(selectedYear) === CURRENT_YEAR ? `(${CURRENT_MONTH_NAME.toUpperCase()} ONWARDS)` : '(ALL 12 MONTHS)'}
                       </label>
-                      {selectedYear === '2026' && (
+                      {selectedMonth && selectedMonth !== 'CUSTOM' && selectedYear.trim().length === 4 && Number(selectedYear) >= CURRENT_YEAR && (
                         <span style={{ fontSize: '10px', color: '#10b981', fontWeight: 700 }}>
-                          🔮 Future Prediction Active (Nov–Dec 2026)
+                          📅 {selectedMonth} {selectedYear} ({new Date(Number(selectedYear), (ALL_12_MONTHS.find((m) => m.value === selectedMonth)?.monthIdx ?? 0) + 1, 0).getDate()} Days)
                         </span>
                       )}
                     </div>
@@ -3730,8 +3760,8 @@ export default function DemandForecastingView({ onNavigate }) {
                       onChange={(e) => {
                         const val = e.target.value;
                         const found = ALL_12_MONTHS.find((m) => m.value === val);
-                        if (selectedYear === '2026' && found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
-                          setPeriodValidationError('In 2026, past months cannot be selected. Please choose a future prediction month (November 2026 onwards).');
+                        if (Number(selectedYear) === CURRENT_YEAR && found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
+                          setPeriodValidationError(`In ${CURRENT_YEAR}, past months cannot be selected. Choose ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or a future year.`);
                           return;
                         }
                         setSelectedMonth(val);
@@ -3742,62 +3772,49 @@ export default function DemandForecastingView({ onNavigate }) {
                       }}
                       style={styles.periodSelectInput}
                     >
-                      <option value="">-- Choose Future Planning Month --</option>
+                      <option value="">-- Select Target Month --</option>
                       {ALL_12_MONTHS.map((m) => {
-                        const isPast = selectedYear === '2026' && m.monthIdx !== 99 && m.monthIdx <= CURRENT_MONTH_IDX;
+                        const isPast = Number(selectedYear) === CURRENT_YEAR && m.monthIdx !== 99 && m.monthIdx < CURRENT_MONTH_IDX;
                         return (
                           <option key={m.value} value={m.value} disabled={isPast}>
-                            {m.label} {isPast ? ' 🚫 (Past - Cannot Select)' : ' 🔮 (Future Predict)'}
+                            {m.label}{isPast ? ' 🚫 (Past - Cannot Select)' : ''}
                           </option>
                         );
                       })}
                     </select>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                    <div style={styles.inputFieldGroup}>
-                      <label style={styles.inputLabel}>YEAR (TYPE YEAR)</label>
-                      <input
-                        type="number"
-                        min="2026"
-                        max="2035"
-                        step="1"
-                        value={selectedYear}
-                        onChange={(e) => {
-                          const newY = e.target.value;
-                          setSelectedYear(newY);
+                  <div style={styles.inputFieldGroup}>
+                    <label style={styles.inputLabel}>PLANNING YEAR</label>
+                    <input
+                      type="number"
+                      min={CURRENT_YEAR}
+                      max={2100}
+                      step="1"
+                      value={selectedYear}
+                      onChange={(e) => {
+                        const newY = e.target.value;
+                        setSelectedYear(newY);
+                        if (newY.trim().length === 4) {
                           const numY = Number(newY);
                           const found = ALL_12_MONTHS.find((m) => m.value === selectedMonth);
-                          if (newY && numY < 2026) {
-                            setPeriodValidationError('Planning year must be 2026 or a future year.');
-                          } else if (newY === '2026' && found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
+                          if (numY < CURRENT_YEAR) {
+                            setPeriodValidationError(`Planning year must be ${CURRENT_YEAR} or later.`);
+                          } else if (numY === CURRENT_YEAR && found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
                             setSelectedMonth('');
-                            setPeriodValidationError('For 2026, please select a future prediction month (November 2026 onwards).');
+                            setPeriodValidationError(`For ${CURRENT_YEAR}, please select ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later.`);
                           } else {
                             setPeriodValidationError('');
                           }
-                        }}
-                        placeholder="e.g. 2026"
-                        style={styles.periodNumberInput}
-                      />
-                    </div>
-
-                    <div style={styles.inputFieldGroup}>
-                      <label style={styles.inputLabel}>HORIZON</label>
-                      <select
-                        value={periodHorizonDays}
-                        onChange={(e) => setPeriodHorizonDays(Number(e.target.value))}
-                        style={styles.periodSelectInput}
-                      >
-                        <option value={30}>30 Days (1 Mo)</option>
-                        <option value={60}>60 Days (2 Mo)</option>
-                        <option value={90}>90 Days (1 Qtr)</option>
-                      </select>
-                    </div>
+                        } else {
+                          setPeriodValidationError('');
+                        }
+                      }}
+                      placeholder="Enter year"
+                      style={styles.periodNumberInput}
+                    />
                   </div>
                 </div>
-
-
 
                 {/* Custom Period Input Field (if user selects Custom Period) */}
                 {selectedMonth === 'CUSTOM' && (
@@ -3824,15 +3841,15 @@ export default function DemandForecastingView({ onNavigate }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   {/* From: Start Month & Year */}
                   <div style={styles.inputFieldGroup}>
-                    <label style={styles.inputLabel}>FROM MONTH & YEAR (START DURATION - TYPE YEAR)</label>
+                    <label style={styles.inputLabel}>FROM MONTH & YEAR (START DURATION)</label>
                     <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '8px' }}>
                       <select
                         value={durationStartMonth}
                         onChange={(e) => {
                           const val = e.target.value;
                           const found = ALL_12_MONTHS.find((m) => m.value === val);
-                          if (durationStartYear === '2026' && found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
-                            setPeriodValidationError('In 2026, start month must be a future month (November 2026 onwards).');
+                          if (Number(durationStartYear) === CURRENT_YEAR && found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
+                            setPeriodValidationError(`In ${CURRENT_YEAR}, start month must be ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later.`);
                             return;
                           }
                           setDurationStartMonth(val);
@@ -3840,12 +3857,12 @@ export default function DemandForecastingView({ onNavigate }) {
                         }}
                         style={styles.periodSelectInput}
                       >
-                        <option value="">-- Start Month (Future) --</option>
+                        <option value="">-- Start Month --</option>
                         {ALL_12_MONTHS.filter((m) => m.value !== 'CUSTOM').map((m) => {
-                          const isPast = durationStartYear === '2026' && m.monthIdx <= CURRENT_MONTH_IDX;
+                          const isPast = Number(durationStartYear) === CURRENT_YEAR && m.monthIdx < CURRENT_MONTH_IDX;
                           return (
                             <option key={m.value} value={m.value} disabled={isPast}>
-                              {m.label} {isPast ? ' 🚫 (Past - Cannot Select)' : ' 🔮 (Future)'}
+                              {m.label}{isPast ? ' 🚫 (Past)' : ''}
                             </option>
                           );
                         })}
@@ -3853,27 +3870,32 @@ export default function DemandForecastingView({ onNavigate }) {
 
                       <input
                         type="number"
-                        min="2026"
-                        max="2035"
+                        min={CURRENT_YEAR}
+                        max={2100}
                         step="1"
                         value={durationStartYear}
                         onChange={(e) => {
                           const val = e.target.value;
                           setDurationStartYear(val);
-                          if (val && Number(durationEndYear) < Number(val)) {
-                            setDurationEndYear(val);
-                          }
-                          const found = ALL_12_MONTHS.find((m) => m.value === durationStartMonth);
-                          if (val && Number(val) < 2026) {
-                            setPeriodValidationError('Start year must be 2026 or a future year.');
-                          } else if (val === '2026' && found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
-                            setDurationStartMonth('');
-                            setPeriodValidationError('In 2026, start month must be a future month (November 2026 onwards).');
+                          if (val.trim().length === 4) {
+                            const numY = Number(val);
+                            if (durationEndYear.trim().length === 4 && Number(durationEndYear) < numY) {
+                              setDurationEndYear(val);
+                            }
+                            const found = ALL_12_MONTHS.find((m) => m.value === durationStartMonth);
+                            if (numY < CURRENT_YEAR) {
+                              setPeriodValidationError(`Start year must be ${CURRENT_YEAR} or later.`);
+                            } else if (numY === CURRENT_YEAR && found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
+                              setDurationStartMonth('');
+                              setPeriodValidationError(`In ${CURRENT_YEAR}, start month must be ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later.`);
+                            } else {
+                              setPeriodValidationError('');
+                            }
                           } else {
                             setPeriodValidationError('');
                           }
                         }}
-                        placeholder="Year"
+                        placeholder="Enter year"
                         style={styles.periodNumberInput}
                       />
                     </div>
@@ -3881,15 +3903,15 @@ export default function DemandForecastingView({ onNavigate }) {
 
                   {/* To: End Month & Year */}
                   <div style={styles.inputFieldGroup}>
-                    <label style={styles.inputLabel}>TO MONTH & YEAR (END DURATION - TYPE YEAR)</label>
+                    <label style={styles.inputLabel}>TO MONTH & YEAR (END DURATION)</label>
                     <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '8px' }}>
                       <select
                         value={durationEndMonth}
                         onChange={(e) => {
                           const val = e.target.value;
                           const found = ALL_12_MONTHS.find((m) => m.value === val);
-                          if (durationEndYear === '2026' && found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
-                            setPeriodValidationError('In 2026, end month must be a future month (November 2026 onwards).');
+                          if (Number(durationEndYear) === CURRENT_YEAR && found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
+                            setPeriodValidationError(`In ${CURRENT_YEAR}, end month must be ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later.`);
                             return;
                           }
                           setDurationEndMonth(val);
@@ -3897,12 +3919,12 @@ export default function DemandForecastingView({ onNavigate }) {
                         }}
                         style={styles.periodSelectInput}
                       >
-                        <option value="">-- End Month (Future) --</option>
+                        <option value="">-- End Month --</option>
                         {ALL_12_MONTHS.filter((m) => m.value !== 'CUSTOM').map((m) => {
-                          const isPast = durationEndYear === '2026' && m.monthIdx <= CURRENT_MONTH_IDX;
+                          const isPast = Number(durationEndYear) === CURRENT_YEAR && m.monthIdx < CURRENT_MONTH_IDX;
                           return (
                             <option key={m.value} value={m.value} disabled={isPast}>
-                              {m.label} {isPast ? ' 🚫 (Past - Cannot Select)' : ' 🔮 (Future)'}
+                              {m.label}{isPast ? ' 🚫 (Past)' : ''}
                             </option>
                           );
                         })}
@@ -3910,24 +3932,29 @@ export default function DemandForecastingView({ onNavigate }) {
 
                       <input
                         type="number"
-                        min="2026"
-                        max="2035"
+                        min={CURRENT_YEAR}
+                        max={2100}
                         step="1"
                         value={durationEndYear}
                         onChange={(e) => {
                           const val = e.target.value;
                           setDurationEndYear(val);
-                          const found = ALL_12_MONTHS.find((m) => m.value === durationEndMonth);
-                          if (val && Number(val) < 2026) {
-                            setPeriodValidationError('End year must be 2026 or a future year.');
-                          } else if (val === '2026' && found && found.monthIdx !== 99 && found.monthIdx <= CURRENT_MONTH_IDX) {
-                            setDurationEndMonth('');
-                            setPeriodValidationError('In 2026, end month must be a future month (November 2026 onwards).');
+                          if (val.trim().length === 4) {
+                            const numY = Number(val);
+                            const found = ALL_12_MONTHS.find((m) => m.value === durationEndMonth);
+                            if (numY < CURRENT_YEAR) {
+                              setPeriodValidationError(`End year must be ${CURRENT_YEAR} or later.`);
+                            } else if (numY === CURRENT_YEAR && found && found.monthIdx !== 99 && found.monthIdx < CURRENT_MONTH_IDX) {
+                              setDurationEndMonth('');
+                              setPeriodValidationError(`In ${CURRENT_YEAR}, end month must be ${CURRENT_MONTH_NAME} ${CURRENT_YEAR} or later.`);
+                            } else {
+                              setPeriodValidationError('');
+                            }
                           } else {
                             setPeriodValidationError('');
                           }
                         }}
-                        placeholder="Year"
+                        placeholder="Enter year"
                         style={styles.periodNumberInput}
                       />
                     </div>
@@ -3936,7 +3963,12 @@ export default function DemandForecastingView({ onNavigate }) {
 
                 {/* Duration Calculation Summary Card */}
                 {(() => {
-                  if (!durationStartMonth || !durationEndMonth) {
+                  if (
+                    !durationStartMonth ||
+                    durationStartYear.trim().length !== 4 ||
+                    !durationEndMonth ||
+                    durationEndYear.trim().length !== 4
+                  ) {
                     return (
                       <div
                         style={{
@@ -3953,7 +3985,7 @@ export default function DemandForecastingView({ onNavigate }) {
                       >
                         <span style={{ fontSize: '15px' }}>⏱️</span>
                         <span>
-                          Select both <strong>FROM Month</strong> and <strong>TO Month</strong> above to calculate the multi-month planning duration.
+                          Select <strong>FROM Month</strong> &amp; type <strong>Year</strong>, and <strong>TO Month</strong> &amp; type <strong>Year</strong> above to calculate the multi-month planning duration.
                         </span>
                       </div>
                     );
@@ -4656,10 +4688,11 @@ export default function DemandForecastingView({ onNavigate }) {
                         gap: '4px',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: '#94a3b8' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px', fontSize: '10px', color: '#94a3b8' }}>
                         <span>Factor Mathematical Derivation:</span>
                         <span style={{ color: '#f1f5f9', fontWeight: 700 }}>
-                          {periodForecastResult.baseline_demand.toLocaleString()} Base × {periodForecastResult.factor_multiplier_composite}x = {periodForecastResult.forecasted_demand.toLocaleString()} Units
+                          {periodForecastResult.baseline_demand.toLocaleString()} Base (30d) × {periodForecastResult.factor_multiplier_composite}x
+                          {periodForecastResult.horizon_days !== 30 ? ` × (${periodForecastResult.horizon_days}/30 days)` : ''} = {periodForecastResult.forecasted_demand.toLocaleString()} Units
                         </span>
                       </div>
                       <div
@@ -4675,7 +4708,7 @@ export default function DemandForecastingView({ onNavigate }) {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        (Trend: {factorTrendGrowth >= 0 ? `+${factorTrendGrowth}%` : `${factorTrendGrowth}%`}) × (Season: {Number(factorSeasonMultiplier).toFixed(2)}x) × (Color: {factorColorScore}/100) × (Buyer: {Number(factorBuyerWeight).toFixed(2)}x) × (Promo: +{factorPromoLift}%)
+                        {(1 + Number(factorTrendGrowth) / 100).toFixed(2)} (Trend {factorTrendGrowth >= 0 ? `+${factorTrendGrowth}%` : `${factorTrendGrowth}%`}) × {Number(factorSeasonMultiplier).toFixed(2)} (Season) × {(0.9 + Number(factorColorScore) / 500).toFixed(2)} (Color {factorColorScore}/100) × {Number(factorBuyerWeight).toFixed(2)} (Buyer) × {(1 + Number(factorPromoLift) / 100).toFixed(2)} (Promo +{factorPromoLift}%) = {periodForecastResult.factor_multiplier_composite}x
                       </div>
                     </div>
                   </div>
