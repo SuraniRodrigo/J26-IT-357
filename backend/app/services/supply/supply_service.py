@@ -7,7 +7,7 @@ import re
 import joblib
 import pandas as pd
 
-from app.schemas.supply import SupplyPredictionRequest, SupplyPredictionResponse
+from app.schemas.supply import MitigationOption, SupplyPredictionRequest, SupplyPredictionResponse
 
 
 MODEL_PATH = (
@@ -152,6 +152,14 @@ def _evaluate_risk_components(
     )
 
 
+def _risk_level_for_score(score: float) -> str:
+    if score >= 70.0:
+        return "high"
+    if score >= 35.0:
+        return "medium"
+    return "low"
+
+
 def _find_best_mitigation(
     request: SupplyPredictionRequest,
     current_risk_score: float,
@@ -159,55 +167,101 @@ def _find_best_mitigation(
     if current_risk_score < 50.0:
         return {}
 
-    candidates: list[tuple[str, str, int]] = []
-    can_upgrade_mode = request.shipping_mode in ("Standard Class", "Second Class")
+    candidates: list[tuple[str, str, str, str, int, int]] = []
+    can_upgrade_mode = request.shipping_mode not in ("First Class", "Same Day")
     halved_delay = request.expected_delay_days // 2
     can_reduce_delay = request.expected_delay_days > 0 and halved_delay < request.expected_delay_days
+    is_monsoon_month = request.month in (5, 6, 10, 11)
+    shifted_month = 4 if request.month in (5, 6) else 9 if request.month in (10, 11) else request.month
 
-    if can_upgrade_mode:
-        candidates.append(
-            (
-                f"Upgrade shipping mode from {request.shipping_mode} to First Class",
-                "First Class",
-                request.expected_delay_days,
-            )
-        )
     if can_reduce_delay:
         candidates.append(
             (
+                "expedite_delay",
+                "Expedite Transit Logistics",
                 f"Expedite freight to reduce expected delay from {request.expected_delay_days}d to {halved_delay}d",
                 request.shipping_mode,
                 halved_delay,
+                request.month,
+            )
+        )
+    if can_upgrade_mode:
+        candidates.append(
+            (
+                "upgrade_shipping_mode",
+                "Upgrade Shipping Mode",
+                f"Upgrade shipping mode from {request.shipping_mode} to First Class",
+                "First Class",
+                request.expected_delay_days,
+                request.month,
+            )
+        )
+    if is_monsoon_month:
+        candidates.append(
+            (
+                "pre_monsoon_shift",
+                "Pre-Monsoon Dispatch Shift",
+                f"Shift delivery from month {request.month} to month {shifted_month} to avoid peak monsoon",
+                request.shipping_mode,
+                request.expected_delay_days,
+                shifted_month,
             )
         )
     if can_upgrade_mode and can_reduce_delay:
         candidates.append(
             (
+                "combined_logistics",
+                "Combined Logistics Intervention",
                 f"Upgrade to First Class & expedite transit delay from {request.expected_delay_days}d to {halved_delay}d",
                 "First Class",
                 halved_delay,
+                request.month,
             )
         )
 
-    best: dict | None = None
-    for action_label, mode, delay_days in candidates:
+    options: list[MitigationOption] = []
+    for opt_id, title, description, mode, delay_days, month in candidates:
         cf_request = request.model_copy(
-            update={"shipping_mode": mode, "expected_delay_days": delay_days}
-        )
-        cf_risk, *_ = _evaluate_risk_components(cf_request)
-        if cf_risk < current_risk_score and (
-            best is None or cf_risk < best["mitigated_risk_score"]
-        ):
-            best = {
-                "mitigation_available": True,
-                "recommended_action": action_label,
-                "recommended_shipping_mode": mode,
-                "recommended_delay_days": delay_days,
-                "mitigated_risk_score": cf_risk,
-                "risk_reduction_percent": round(current_risk_score - cf_risk, 2),
+            update={
+                "shipping_mode": mode,
+                "expected_delay_days": delay_days,
+                "month": month,
             }
+        )
+        cf_risk, cf_trust, *_ = _evaluate_risk_components(cf_request)
+        if cf_risk < current_risk_score:
+            options.append(
+                MitigationOption(
+                    id=opt_id,
+                    title=title,
+                    description=description,
+                    recommended_shipping_mode=mode,
+                    recommended_delay_days=delay_days,
+                    recommended_month=month,
+                    mitigated_risk_score=cf_risk,
+                    mitigated_trust_score=cf_trust,
+                    risk_reduction_percent=round(current_risk_score - cf_risk, 2),
+                    resulting_risk_level=_risk_level_for_score(cf_risk),
+                    is_best_option=False,
+                )
+            )
 
-    return best or {}
+    if not options:
+        return {}
+
+    options.sort(key=lambda o: o.risk_reduction_percent, reverse=True)
+    options[0].is_best_option = True
+    top = options[0]
+
+    return {
+        "mitigation_available": True,
+        "recommended_action": top.description,
+        "recommended_shipping_mode": top.recommended_shipping_mode,
+        "recommended_delay_days": top.recommended_delay_days,
+        "mitigated_risk_score": top.mitigated_risk_score,
+        "risk_reduction_percent": top.risk_reduction_percent,
+        "mitigation_options": options,
+    }
 
 
 def predict_supply_risk(

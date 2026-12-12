@@ -42,6 +42,16 @@ export default function SupplyDisruptionView({ onNavigate }) {
   const [fullHistoryLoading, setFullHistoryLoading] = useState(false);
   const [fullHistoryError, setFullHistoryError] = useState('');
   const [fullHistoryFilter, setFullHistoryFilter] = useState('all');
+  const [selectedMitigationId, setSelectedMitigationId] = useState(null);
+
+  useEffect(() => {
+    if (prediction?.mitigation_options?.length) {
+      const best = prediction.mitigation_options.find((opt) => opt.is_best_option);
+      setSelectedMitigationId(best ? best.id : prediction.mitigation_options[0].id);
+    } else {
+      setSelectedMitigationId(null);
+    }
+  }, [prediction]);
 
   async function fetchHistory() {
     setHistoryLoading(true);
@@ -226,13 +236,21 @@ export default function SupplyDisruptionView({ onNavigate }) {
 
   async function handleApplyMitigation() {
     if (!prediction || !prediction.mitigation_available) return;
+    const options = prediction.mitigation_options || [];
+    const chosen = options.find((opt) => opt.id === selectedMitigationId) || options[0];
     const nextInput = {
       ...predictionInput,
-      shipping_mode: prediction.recommended_shipping_mode || predictionInput.shipping_mode,
+      shipping_mode: chosen?.recommended_shipping_mode || prediction.recommended_shipping_mode || predictionInput.shipping_mode,
       expected_delay_days:
-        prediction.recommended_delay_days !== null && prediction.recommended_delay_days !== undefined
+        chosen?.recommended_delay_days !== undefined
+          ? String(chosen.recommended_delay_days)
+          : prediction.recommended_delay_days !== null && prediction.recommended_delay_days !== undefined
           ? String(prediction.recommended_delay_days)
           : predictionInput.expected_delay_days,
+      month:
+        chosen?.recommended_month !== undefined
+          ? String(chosen.recommended_month)
+          : predictionInput.month,
     };
     setPredictionInput(nextInput);
     setActiveScenario(null);
@@ -893,37 +911,100 @@ export default function SupplyDisruptionView({ onNavigate }) {
               </div>
             </div>
 
-            {/* Prescriptive AI: Recommended Mitigation Action Panel */}
+            {/* Prescriptive AI: Recommended Mitigation Actions Panel */}
             {prediction.mitigation_available && (
               <div style={styles.mitigationPanel}>
-                <div style={styles.mitigationLeft}>
-                  <div style={styles.mitigationEyebrow}>PRESCRIPTIVE AI · RECOMMENDED MITIGATION ACTION</div>
-                  <div style={styles.mitigationActionText}>{prediction.recommended_action}</div>
-                  <div style={styles.mitigationComparisonRow}>
-                    <span style={styles.mitigationCurrent}>
-                      Current Risk: <strong>{(prediction.risk_score ?? prediction.disruption_probability_percent).toFixed(1)}%</strong>
-                    </span>
-                    <span style={{ color: 'var(--text-dim)' }}>➜</span>
-                    <span style={styles.mitigationProjected}>
-                      Mitigated Risk: <strong>{(prediction.mitigated_risk_score ?? 0).toFixed(1)}%</strong>
-                    </span>
-                    <span style={styles.mitigationDeltaBadge}>
-                      -{(prediction.risk_reduction_percent ?? 0).toFixed(1)}% Risk Reduction
-                    </span>
+                <div style={styles.mitigationPanelHeader}>
+                  <div>
+                    <div style={styles.mitigationEyebrow}>PRESCRIPTIVE AI — RECOMMENDED MITIGATION ACTIONS</div>
+                    <div style={styles.mitigationPanelSub}>
+                      Compare counterfactual interventions below and evaluate your preferred option live.
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleApplyMitigation}
+                    disabled={isPredicting || !selectedMitigationId}
+                    style={styles.mitigationApplyBtn}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                      <polyline points="9 12 11 14 15 10"></polyline>
+                    </svg>
+                    <span>Evaluate Selected Action</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleApplyMitigation}
-                  disabled={isPredicting}
-                  style={styles.mitigationApplyBtn}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}>
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                    <polyline points="9 12 11 14 15 10"></polyline>
-                  </svg>
-                  <span>Apply &amp; Simulate Mitigation</span>
-                </button>
+
+                <div style={styles.mitigationOptionsList}>
+                  {(prediction.mitigation_options || []).map((opt) => {
+                    const isSelected = selectedMitigationId === opt.id;
+                    const lvl = (opt.resulting_risk_level || 'low').toLowerCase();
+                    return (
+                      <div
+                        key={opt.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedMitigationId(opt.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedMitigationId(opt.id);
+                          }
+                        }}
+                        style={{
+                          ...styles.mitigationOptionCard,
+                          ...(isSelected ? styles.mitigationOptionCardSelected : {}),
+                        }}
+                      >
+                        <div style={styles.mitigationOptionTop}>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: 1 }}>
+                            <span
+                              style={{
+                                ...styles.mitigationRadio,
+                                ...(isSelected ? styles.mitigationRadioActive : {}),
+                              }}
+                            />
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <span style={styles.mitigationOptionTitle}>{opt.title}</span>
+                                {opt.is_best_option && (
+                                  <span style={styles.bestReductionBadge}>BEST REDUCTION</span>
+                                )}
+                              </div>
+                              <div style={styles.mitigationOptionDesc}>{opt.description}</div>
+                            </div>
+                          </div>
+
+                          <div style={styles.mitigationOptionMetrics}>
+                            <div style={styles.mitigationComparisonRow}>
+                              <span style={styles.mitigationCurrent}>
+                                {(prediction.risk_score ?? prediction.disruption_probability_percent).toFixed(1)}%
+                              </span>
+                              <span style={{ color: 'var(--text-dim)' }}>➜</span>
+                              <span style={styles.mitigationProjected}>
+                                <strong>{opt.mitigated_risk_score.toFixed(1)}%</strong>
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                              <span style={styles.mitigationDeltaBadge}>
+                                -{opt.risk_reduction_percent.toFixed(1)}% Risk Reduction
+                              </span>
+                              <span style={{ ...styles.riskBadge, ...styles[`risk${lvl}`], padding: '2px 7px' }}>
+                                {lvl.toUpperCase()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={styles.mitigationParamRow}>
+                          <span style={styles.mitigationParamPill}>Mode: {opt.recommended_shipping_mode}</span>
+                          <span style={styles.mitigationParamPill}>Delay: {opt.recommended_delay_days}d</span>
+                          <span style={styles.mitigationParamPill}>Month: {String(opt.recommended_month).padStart(2, '0')}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -2381,21 +2462,107 @@ const styles = {
   },
   mitigationPanel: {
     display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: '16px',
-    padding: '16px 18px',
+    flexDirection: 'column',
+    gap: '14px',
+    padding: '18px',
     borderRadius: '12px',
     border: '1px solid rgba(16, 185, 129, 0.35)',
     background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(15, 23, 42, 0.75) 100%)',
   },
-  mitigationLeft: {
+  mitigationPanelHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '12px',
+  },
+  mitigationPanelSub: {
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    marginTop: '3px',
+  },
+  mitigationOptionsList: {
     display: 'flex',
     flexDirection: 'column',
+    gap: '10px',
+  },
+  mitigationOptionCard: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    padding: '12px 14px',
+    borderRadius: '10px',
+    border: '1px solid var(--border-subtle)',
+    background: 'var(--bg-card-hover)',
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+  },
+  mitigationOptionCardSelected: {
+    borderColor: '#10b981',
+    background: 'rgba(16, 185, 129, 0.1)',
+    boxShadow: '0 0 0 2px rgba(16, 185, 129, 0.18)',
+  },
+  mitigationOptionTop: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '12px',
+  },
+  mitigationRadio: {
+    width: '14px',
+    height: '14px',
+    borderRadius: '50%',
+    border: '2px solid var(--text-dim)',
+    marginTop: '2px',
+    flexShrink: 0,
+  },
+  mitigationRadioActive: {
+    borderColor: '#10b981',
+    background: '#10b981',
+    boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.25)',
+  },
+  mitigationOptionTitle: {
+    fontSize: '13px',
+    fontWeight: 700,
+    color: 'var(--text-main)',
+  },
+  mitigationOptionDesc: {
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    marginTop: '2px',
+  },
+  bestReductionBadge: {
+    fontSize: '9px',
+    fontWeight: 800,
+    letterSpacing: '0.05em',
+    padding: '2px 6px',
+    borderRadius: '4px',
+    background: 'rgba(16, 185, 129, 0.18)',
+    color: '#34d399',
+    border: '1px solid rgba(16, 185, 129, 0.4)',
+  },
+  mitigationOptionMetrics: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: '4px',
+  },
+  mitigationParamRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
     gap: '6px',
-    flex: 1,
-    minWidth: '260px',
+    paddingLeft: '24px',
+  },
+  mitigationParamPill: {
+    fontSize: '10px',
+    fontWeight: 600,
+    fontVariantNumeric: 'tabular-nums',
+    padding: '2px 7px',
+    borderRadius: '4px',
+    background: 'var(--bg-card)',
+    border: '1px solid var(--border-subtle)',
+    color: 'var(--text-muted)',
   },
   mitigationEyebrow: {
     fontSize: '10px',

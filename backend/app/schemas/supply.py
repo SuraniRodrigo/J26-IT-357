@@ -37,6 +37,20 @@ class SupplyPredictionRequest(BaseModel):
         return data
 
 
+class MitigationOption(BaseModel):
+    id: str
+    title: str
+    description: str
+    recommended_shipping_mode: str
+    recommended_delay_days: int
+    recommended_month: int
+    mitigated_risk_score: float = Field(ge=0, le=100)
+    mitigated_trust_score: float = Field(ge=0, le=100)
+    risk_reduction_percent: float
+    resulting_risk_level: str
+    is_best_option: bool = False
+
+
 class SupplyPredictionResponse(BaseModel):
     status: str = "success"
     product_name: str
@@ -65,6 +79,7 @@ class SupplyPredictionResponse(BaseModel):
     recommended_delay_days: int | None = None
     mitigated_risk_score: float | None = None
     risk_reduction_percent: float | None = None
+    mitigation_options: list[MitigationOption] = Field(default_factory=list)
 
 
 class SupplyRiskRequest(BaseModel):
