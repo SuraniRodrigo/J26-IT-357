@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTheme } from '../../context/ThemeContext';
 import { downloadBatchCsvTemplate, downloadSupplyRiskReport, getSupplyHistory, getWeatherRouteRisk, predictSupplyRisk, uploadBatchSupplyCsv } from '../../services/supplyService';
 
 const DEFAULT_PREDICTION_INPUT = {
@@ -14,6 +15,11 @@ const DEFAULT_PREDICTION_INPUT = {
 };
 
 export default function SupplyDisruptionView({ onNavigate }) {
+  const { isDark } = useTheme();
+  const palette = isDark ? THEME_PALETTES.dark : THEME_PALETTES.light;
+  const styles = useMemo(() => buildThemedStyles(isDark, palette), [isDark, palette]);
+  const getRiskToneColor = (level) => palette[(level || 'low').toLowerCase()] || palette.low;
+
   const [filterMode, setFilterMode] = useState('all'); // 'all' or 'highRisk'
   const [selectedNode, setSelectedNode] = useState(null);
   const [predictionInput, setPredictionInput] = useState(DEFAULT_PREDICTION_INPUT);
@@ -373,7 +379,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
         <div style={styles.predictionPanelHeader}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" style={{ flexShrink: 0 }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2" style={{ flexShrink: 0 }}>
                 <circle cx="12" cy="12" r="10"></circle>
                 <circle cx="12" cy="12" r="6"></circle>
                 <circle cx="12" cy="12" r="2"></circle>
@@ -681,9 +687,9 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 <div style={styles.summarySupplierText}>
                   Supplier: <strong style={{ color: 'var(--text-main)' }}>{prediction.supplier_name}</strong>
                   <span style={styles.summarySeparator}>•</span>
-                  <span>Period: <strong>{new Date(prediction.year || 2026, (prediction.month || 1) - 1).toLocaleString('default', { month: 'long' })} {prediction.year}</strong></span>
+                  <span>Period: <strong style={{ color: 'var(--text-main)' }}>{new Date(prediction.year || 2026, (prediction.month || 1) - 1).toLocaleString('default', { month: 'long' })} {prediction.year}</strong></span>
                   <span style={styles.summarySeparator}>•</span>
-                  <span>Mode: <strong>{predictionInput.shipping_mode} ({predictionInput.order_region})</strong></span>
+                  <span>Mode: <strong style={{ color: 'var(--text-main)' }}>{predictionInput.shipping_mode} ({predictionInput.order_region})</strong></span>
                 </div>
               </div>
               <div style={styles.summaryBannerRight}>
@@ -720,15 +726,19 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   <span style={styles.predictionMetricLabel}>DISRUPTION RISK SCORE</span>
                   <span style={{
                     ...styles.metricLevelBadge,
-                    backgroundColor: prediction.risk_level === 'high' ? 'rgba(239, 68, 68, 0.2)' : prediction.risk_level === 'medium' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)',
-                    color: prediction.risk_level === 'high' ? '#f87171' : prediction.risk_level === 'medium' ? '#fbbf24' : '#34d399',
+                    backgroundColor: prediction.risk_level === 'high'
+                      ? (isDark ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.12)')
+                      : prediction.risk_level === 'medium'
+                      ? (isDark ? 'rgba(245, 158, 11, 0.2)' : 'rgba(245, 158, 11, 0.14)')
+                      : (isDark ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.12)'),
+                    color: getRiskToneColor(prediction.risk_level),
                   }}>
                     {prediction.risk_level.toUpperCase()}
                   </span>
                 </div>
                 <div style={{
                   ...styles.predictionMetricValue,
-                  color: prediction.risk_level === 'high' ? '#f87171' : prediction.risk_level === 'medium' ? '#fbbf24' : '#34d399',
+                  color: getRiskToneColor(prediction.risk_level),
                 }}>
                   {(prediction.risk_score ?? prediction.disruption_probability_percent).toFixed(1)}%
                 </div>
@@ -808,7 +818,11 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 </div>
                 <div style={{
                   ...styles.predictionMetricValue,
-                  color: (prediction.trust_score ?? prediction.supplier_trust_score) >= 65 ? '#34d399' : (prediction.trust_score ?? prediction.supplier_trust_score) >= 35 ? '#fbbf24' : '#f87171',
+                  color: (prediction.trust_score ?? prediction.supplier_trust_score) >= 65
+                    ? palette.low
+                    : (prediction.trust_score ?? prediction.supplier_trust_score) >= 35
+                    ? palette.medium
+                    : palette.high,
                 }}>
                   {(prediction.trust_score ?? prediction.supplier_trust_score).toFixed(1)}
                   <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-dim)' }}> / 100</span>
@@ -835,8 +849,10 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   <span style={styles.predictionMetricLabel}>TRANSIT &amp; DELAY IMPACT</span>
                   <span style={{
                     ...styles.metricLevelBadge,
-                    background: (prediction.expected_delay_days || 0) > 0 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                    color: (prediction.expected_delay_days || 0) > 0 ? '#f87171' : '#34d399',
+                    background: (prediction.expected_delay_days || 0) > 0
+                      ? (isDark ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.12)')
+                      : (isDark ? 'rgba(16, 185, 129, 0.15)' : 'rgba(16, 185, 129, 0.12)'),
+                    color: (prediction.expected_delay_days || 0) > 0 ? palette.high : palette.low,
                   }}>
                     {(prediction.expected_delay_days || 0) > 0 ? `+${prediction.expected_delay_days}d DELAY` : 'ON-TIME'}
                   </span>
@@ -849,7 +865,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   <div style={styles.transitArrow}>➜</div>
                   <div style={styles.transitCol}>
                     <span style={styles.transitSubLabel}>EXPECTED DELAY</span>
-                    <strong style={{ ...styles.transitNum, color: (prediction.expected_delay_days || 0) > 0 ? '#f87171' : '#34d399' }}>
+                    <strong style={{ ...styles.transitNum, color: (prediction.expected_delay_days || 0) > 0 ? palette.high : palette.low }}>
                       +{(prediction.expected_delay_days ?? prediction.shipping_variance)}d
                     </strong>
                   </div>
@@ -870,8 +886,10 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   <span style={styles.predictionMetricLabel}>EARLY WARNING STATUS</span>
                   <span style={{
                     ...styles.metricLevelBadge,
-                    background: prediction.early_warning_alert ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)',
-                    color: prediction.early_warning_alert ? '#f87171' : '#34d399',
+                    background: prediction.early_warning_alert
+                      ? (isDark ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.12)')
+                      : (isDark ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.12)'),
+                    color: prediction.early_warning_alert ? palette.high : palette.low,
                   }}>
                     {prediction.early_warning_alert ? 'TRIGGERED' : 'CLEAR'}
                   </span>
@@ -879,7 +897,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 <div style={{
                   ...styles.predictionMetricValue,
                   fontSize: '20px',
-                  color: prediction.early_warning_alert ? '#f87171' : '#34d399',
+                  color: prediction.early_warning_alert ? palette.high : palette.low,
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
@@ -1018,7 +1036,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
         <div style={styles.radarCard}>
           <div style={styles.cardHeader}>
             <div style={styles.cardTitle}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" style={{ marginRight: '8px' }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2" style={{ marginRight: '8px' }}>
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="2" y1="12" x2="22" y2="12"></line>
                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
@@ -1118,7 +1136,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
               </div>
 
               <div style={styles.chip}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" style={{ marginRight: '8px', flexShrink: 0 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2" style={{ marginRight: '8px', flexShrink: 0 }}>
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                 </svg>
                 <div>
@@ -1423,7 +1441,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                     ? Number(item.trust_score)
                     : Math.max(0, 100 - riskPct);
                   const level = (item.risk_level || 'low').toLowerCase();
-                  const levelColor = level === 'high' ? '#f87171' : level === 'medium' ? '#fbbf24' : '#34d399';
+                  const levelColor = getRiskToneColor(level);
                   const supplierLabel = item.supplier_name || item.supplier_id || 'Unknown Supplier';
                   const productLabel = item.product_name || item.vendor_id || 'Unknown Product';
 
@@ -1438,7 +1456,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                       <td style={{ ...styles.historyTd, fontWeight: 700, color: levelColor }}>
                         {riskPct.toFixed(1)}%
                       </td>
-                      <td style={{ ...styles.historyTd, fontWeight: 600, color: '#38bdf8' }}>
+                      <td style={{ ...styles.historyTd, fontWeight: 600, color: palette.accent }}>
                         {trustPct.toFixed(1)} <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 400 }}>/ 100</span>
                       </td>
                       <td style={styles.historyTd}>
@@ -1467,7 +1485,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             {exportStatus && (
-              <span style={{ fontSize: '11px', color: exportStatus.includes('failed') ? '#f87171' : '#34d399' }}>
+              <span style={{ fontSize: '11px', color: exportStatus.includes('failed') ? palette.high : palette.low }}>
                 {exportStatus}
               </span>
             )}
@@ -1497,7 +1515,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
         <div style={styles.weatherCardHeader}>
           <div>
             <div style={styles.weatherCardTitle}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" style={{ marginRight: '8px', flexShrink: 0 }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2" style={{ marginRight: '8px', flexShrink: 0 }}>
                 <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z" />
               </svg>
               Shipping Route &amp; Port Weather Risk Telemetry
@@ -1541,6 +1559,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   const isHigh = port.status_badge === 'DISRUPTED';
                   const isWatch = port.status_badge === 'WATCH';
                   const accentColor = isHigh ? '#ef4444' : isWatch ? '#f59e0b' : '#10b981';
+                  const toneTextColor = isHigh ? palette.high : isWatch ? palette.medium : palette.low;
               
 
   return (
@@ -1556,7 +1575,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                         <span style={{
                           ...styles.weatherStatusBadge,
                           background: isHigh ? 'rgba(239,68,68,0.14)' : isWatch ? 'rgba(245,158,11,0.14)' : 'rgba(16,185,129,0.14)',
-                          color: accentColor,
+                          color: toneTextColor,
                           borderColor: `${accentColor}55`,
                         }}>
                           {port.status_badge}
@@ -1564,7 +1583,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                       </div>
 
                       <div style={styles.weatherConditionRow}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2">
                           <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z" />
                         </svg>
                         <span style={styles.weatherConditionText}>{port.weather_condition}</span>
@@ -1573,9 +1592,9 @@ export default function SupplyDisruptionView({ onNavigate }) {
                       <div style={styles.weatherMetricGrid}>
                         <div style={styles.weatherMetric}>
                           <div style={styles.weatherMetricLabel}>TYPHOON / MONSOON RISK</div>
-                          <div style={{ ...styles.weatherMetricValue, color: accentColor }}>
+                          <div style={{ ...styles.weatherMetricValue, color: toneTextColor }}>
                             {port.typhoon_monsoon_risk_score}
-                            <span style={{ fontSize: '10px', fontWeight: 400, color: '#64748b' }}>&nbsp;/ 100</span>
+                            <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-dim)' }}>&nbsp;/ 100</span>
                           </div>
                         </div>
                         <div style={styles.weatherMetric}>
@@ -1586,7 +1605,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                           <div style={styles.weatherMetricLabel}>EST. DELAY</div>
                           <div style={styles.weatherMetricValue}>
                             {port.estimated_delay_hours}
-                            <span style={{ fontSize: '10px', fontWeight: 400, color: '#64748b' }}>&nbsp;hrs</span>
+                            <span style={{ fontSize: '10px', fontWeight: 400, color: 'var(--text-dim)' }}>&nbsp;hrs</span>
                           </div>
                         </div>
                       </div>
@@ -1676,7 +1695,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   }}
                 >
                   <div style={styles.formatIcon}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                       <polyline points="14 2 14 8 20 8"></polyline>
                       <line x1="16" y1="13" x2="8" y2="13"></line>
@@ -1705,7 +1724,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                   }}
                 >
                   <div style={styles.formatIcon}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2">
                       <line x1="18" y1="20" x2="18" y2="10"></line>
                       <line x1="12" y1="20" x2="12" y2="4"></line>
                       <line x1="6" y1="20" x2="6" y2="14"></line>
@@ -1846,26 +1865,26 @@ export default function SupplyDisruptionView({ onNavigate }) {
                     </div>
                     <div style={styles.batchKpiChip}>
                       <span style={styles.batchKpiLabel}>HIGH RISK</span>
-                      <strong style={{ ...styles.batchKpiValue, color: '#f87171' }}>{batchResult.high_risk_count}</strong>
+                      <strong style={{ ...styles.batchKpiValue, color: palette.high }}>{batchResult.high_risk_count}</strong>
                     </div>
                     <div style={styles.batchKpiChip}>
                       <span style={styles.batchKpiLabel}>MEDIUM RISK</span>
-                      <strong style={{ ...styles.batchKpiValue, color: '#fbbf24' }}>{batchResult.medium_risk_count}</strong>
+                      <strong style={{ ...styles.batchKpiValue, color: palette.medium }}>{batchResult.medium_risk_count}</strong>
                     </div>
                     <div style={styles.batchKpiChip}>
                       <span style={styles.batchKpiLabel}>LOW RISK</span>
-                      <strong style={{ ...styles.batchKpiValue, color: '#34d399' }}>{batchResult.low_risk_count}</strong>
+                      <strong style={{ ...styles.batchKpiValue, color: palette.low }}>{batchResult.low_risk_count}</strong>
                     </div>
                     <div style={styles.batchKpiChip}>
                       <span style={styles.batchKpiLabel}>AVG RISK SCORE</span>
-                      <strong style={{ ...styles.batchKpiValue, color: '#38bdf8' }}>{batchResult.average_risk_score.toFixed(1)}%</strong>
+                      <strong style={{ ...styles.batchKpiValue, color: palette.accent }}>{batchResult.average_risk_score.toFixed(1)}%</strong>
                     </div>
                   </div>
 
                   <div style={styles.batchTableWrapper}>
                     <table style={styles.historyTable}>
                       <thead>
-                        <tr style={styles.historyHeadRow}>
+                        <tr style={{ ...styles.historyHeadRow, position: 'sticky', top: 0, background: isDark ? 'var(--bg-card)' : '#f8fafc', zIndex: 2 }}>
                           <th style={styles.historyTh}>PRODUCT</th>
                           <th style={styles.historyTh}>SUPPLIER</th>
                           <th style={styles.historyTh}>PERIOD</th>
@@ -1880,7 +1899,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                       <tbody>
                         {batchResult.results.map((row) => {
                           const lvl = (row.risk_level || 'low').toLowerCase();
-                          const lvlColor = lvl === 'high' ? '#f87171' : lvl === 'medium' ? '#fbbf24' : '#34d399';
+                          const lvlColor = getRiskToneColor(lvl);
                       
 
   return (
@@ -1893,7 +1912,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                               <td style={{ ...styles.historyTd, fontWeight: 700, color: lvlColor, fontVariantNumeric: 'tabular-nums' }}>
                                 {row.risk_score.toFixed(1)}%
                               </td>
-                              <td style={{ ...styles.historyTd, color: '#38bdf8', fontVariantNumeric: 'tabular-nums' }}>
+                              <td style={{ ...styles.historyTd, color: palette.accent, fontVariantNumeric: 'tabular-nums' }}>
                                 {row.trust_score.toFixed(1)}
                               </td>
                               <td style={styles.historyTd}>
@@ -1977,7 +1996,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 <div role="alert" style={styles.predictionError}>{fullHistoryError}</div>
               ) : fullHistoryLoading ? (
                 <div style={styles.fullHistoryLoadingBox}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.2" className="spin-active" style={{ flexShrink: 0 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={palette.accent} strokeWidth="2.2" className="spin-active" style={{ flexShrink: 0 }}>
                     <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
                   </svg>
                   <span>Loading full evaluation history...</span>
@@ -1986,7 +2005,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 <div style={styles.fullHistoryTableWrapper}>
                   <table style={styles.historyTable}>
                     <thead>
-                      <tr style={{ ...styles.historyHeadRow, position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 2 }}>
+                      <tr style={{ ...styles.historyHeadRow, position: 'sticky', top: 0, background: isDark ? 'var(--bg-card)' : '#f8fafc', zIndex: 2 }}>
                         <th style={styles.historyTh}>SUPPLIER / PRODUCT</th>
                         <th style={styles.historyTh}>RISK SCORE</th>
                         <th style={styles.historyTh}>TRUST SCORE</th>
@@ -2005,7 +2024,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                             ? Number(item.trust_score)
                             : Math.max(0, 100 - riskPct);
                           const level = (item.risk_level || 'low').toLowerCase();
-                          const levelColor = level === 'high' ? '#f87171' : level === 'medium' ? '#fbbf24' : '#34d399';
+                          const levelColor = getRiskToneColor(level);
                           const supplierLabel = item.supplier_name || item.supplier_id || 'Unknown Supplier';
                           const productLabel = item.product_name || item.vendor_id || 'Unknown Product';
 
@@ -2018,7 +2037,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
                               <td style={{ ...styles.historyTd, fontWeight: 700, color: levelColor, fontVariantNumeric: 'tabular-nums' }}>
                                 {riskPct.toFixed(1)}%
                               </td>
-                              <td style={{ ...styles.historyTd, fontWeight: 600, color: '#38bdf8', fontVariantNumeric: 'tabular-nums' }}>
+                              <td style={{ ...styles.historyTd, fontWeight: 600, color: palette.accent, fontVariantNumeric: 'tabular-nums' }}>
                                 {trustPct.toFixed(1)} <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontWeight: 400 }}>/ 100</span>
                               </td>
                               <td style={styles.historyTd}>
@@ -2044,7 +2063,278 @@ export default function SupplyDisruptionView({ onNavigate }) {
   );
 }
 
-const styles = {
+const THEME_PALETTES = {
+  dark: {
+    high: '#f87171',
+    medium: '#fbbf24',
+    low: '#34d399',
+    accent: '#38bdf8',
+  },
+  light: {
+    high: '#dc2626',
+    medium: '#d97706',
+    low: '#059669',
+    accent: '#0284c7',
+  },
+};
+
+function getThemeStyleOverrides(palette) {
+  return {
+    activeAlertsBadge: {
+      background: '#fef2f2',
+      borderColor: '#fecaca',
+      color: palette.high,
+    },
+    clearAlertsBadge: {
+      background: '#ecfdf5',
+      borderColor: '#a7f3d0',
+      color: palette.low,
+    },
+    predictionPanel: {
+      boxShadow: '0 4px 20px rgba(15, 23, 42, 0.06)',
+    },
+    presetsBar: {
+      background: '#f8fafc',
+    },
+    presetChip: {
+      background: '#ffffff',
+      borderColor: '#e2e8f0',
+      color: '#475569',
+    },
+    presetChipActive: {
+      borderColor: '#0284c7',
+      background: '#e0f2fe',
+      color: '#0369a1',
+      fontWeight: 600,
+      boxShadow: '0 1px 4px rgba(2, 132, 199, 0.15)',
+    },
+    predictionError: {
+      borderColor: '#fecaca',
+      background: '#fef2f2',
+      color: '#b91c1c',
+    },
+    predictionSummaryBanner: {
+      background: 'linear-gradient(135deg, #f8fafc 0%, #ffffff 100%)',
+      borderTopColor: '#e2e8f0',
+      borderRightColor: '#e2e8f0',
+      borderBottomColor: '#e2e8f0',
+      boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)',
+    },
+    categoryBadge: {
+      background: '#e0f2fe',
+      color: '#0369a1',
+      border: '1px solid #bae6fd',
+    },
+    resetBannerBtn: {
+      border: '1px solid #cbd5e1',
+      background: '#ffffff',
+      color: '#334155',
+    },
+    monsoonAlertBadge: {
+      background: '#fef2f2',
+      color: '#dc2626',
+      border: '1px solid #fecaca',
+    },
+    calmSeasonBadge: {
+      background: '#ecfdf5',
+      color: '#059669',
+      border: '1px solid #a7f3d0',
+    },
+    monsoonBadge: {
+      background: '#fef2f2',
+      color: '#dc2626',
+      border: '1px solid #fecaca',
+    },
+    predictionMetricCard: {
+      boxShadow: '0 2px 8px rgba(15, 23, 42, 0.06)',
+    },
+    metricProgressBarTrack: {
+      background: 'rgba(15, 23, 42, 0.08)',
+    },
+    mitigationPanel: {
+      border: '1px solid #a7f3d0',
+      background: 'linear-gradient(135deg, rgba(236, 253, 245, 0.7) 0%, #f8fafc 100%)',
+    },
+    mitigationOptionCard: {
+      borderColor: '#e2e8f0',
+      background: '#ffffff',
+    },
+    mitigationOptionCardSelected: {
+      borderColor: '#059669',
+      background: 'rgba(236, 253, 245, 0.95)',
+      boxShadow: '0 0 0 2px rgba(5, 150, 105, 0.2)',
+    },
+    mitigationRadio: {
+      borderColor: '#94a3b8',
+    },
+    mitigationRadioActive: {
+      borderColor: '#059669',
+      background: '#059669',
+      boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.22)',
+    },
+    bestReductionBadge: {
+      background: '#d1fae5',
+      color: '#047857',
+      border: '1px solid #6ee7b7',
+    },
+    mitigationParamPill: {
+      background: '#f1f5f9',
+      border: '1px solid #e2e8f0',
+      color: '#334155',
+    },
+    mitigationEyebrow: {
+      color: '#047857',
+    },
+    mitigationCurrent: {
+      color: palette.high,
+    },
+    mitigationProjected: {
+      color: palette.low,
+    },
+    mitigationDeltaBadge: {
+      background: '#d1fae5',
+      color: '#047857',
+      border: '1px solid #6ee7b7',
+    },
+    inventoryCtaBtn: {
+      border: '1px solid #fca5a5',
+      background: 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)',
+      color: '#b91c1c',
+    },
+    risklow: {
+      background: '#ecfdf5',
+      color: '#047857',
+    },
+    riskmedium: {
+      background: '#fffbeb',
+      color: '#b45309',
+    },
+    riskhigh: {
+      background: '#fef2f2',
+      color: '#dc2626',
+    },
+    clearBadge: {
+      background: '#ecfdf5',
+      color: '#047857',
+    },
+    urgentBadge: {
+      background: '#fef2f2',
+      color: '#dc2626',
+    },
+    historyCountBadge: {
+      color: '#0369a1',
+      background: '#e0f2fe',
+      border: '1px solid #bae6fd',
+    },
+    weatherBadgeHigh: {
+      background: '#fef2f2',
+      color: '#dc2626',
+      borderColor: '#fecaca',
+    },
+    weatherBadgeMedium: {
+      background: '#fffbeb',
+      color: '#b45309',
+      borderColor: '#fde68a',
+    },
+    weatherBadgeLow: {
+      background: '#ecfdf5',
+      color: '#047857',
+      borderColor: '#a7f3d0',
+    },
+    weatherErrorBanner: {
+      background: '#fef2f2',
+      border: '1px solid #fecaca',
+      color: '#b91c1c',
+    },
+    weatherPortSkeleton: {
+      background: 'linear-gradient(90deg, rgba(15,23,42,0.04) 25%, rgba(15,23,42,0.09) 50%, rgba(15,23,42,0.04) 75%)',
+      backgroundSize: '200% 100%',
+    },
+    modalOverlay: {
+      background: 'rgba(15, 23, 42, 0.45)',
+    },
+    modalPanel: {
+      boxShadow: '0 20px 50px rgba(15, 23, 42, 0.18), 0 0 0 1px var(--border-subtle)',
+    },
+    exportFilterPill: {
+      background: '#f8fafc',
+      borderColor: '#e2e8f0',
+      color: '#475569',
+    },
+    exportPillAllActive: {
+      borderColor: '#0284c7',
+      background: '#e0f2fe',
+      color: '#0369a1',
+      fontWeight: 700,
+    },
+    exportPillHighActive: {
+      borderColor: '#e11d48',
+      background: '#ffe4e6',
+      color: '#be123c',
+      fontWeight: 700,
+    },
+    exportPillMedActive: {
+      borderColor: '#d97706',
+      background: '#fef3c7',
+      color: '#b45309',
+      fontWeight: 700,
+    },
+    exportPillLowActive: {
+      borderColor: '#059669',
+      background: '#d1fae5',
+      color: '#047857',
+      fontWeight: 700,
+    },
+    formatCard: {
+      background: '#f8fafc',
+      borderColor: '#e2e8f0',
+    },
+    formatCardActive: {
+      background: '#eff6ff',
+      borderColor: '#2563eb',
+      boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.15)',
+    },
+    selectedFormatPill: {
+      background: '#f8fafc',
+      border: '1px solid #e2e8f0',
+    },
+    selectedFormatPillValue: {
+      color: '#2563eb',
+    },
+    batchTriggerBtn: {
+      border: '1px solid #bae6fd',
+      background: '#f0f9ff',
+      color: '#0369a1',
+    },
+    batchModalPanel: {
+      boxShadow: '0 20px 50px rgba(15, 23, 42, 0.18), 0 0 0 1px var(--border-subtle)',
+    },
+    batchControlsRow: {
+      background: '#f8fafc',
+      border: '1px dashed #cbd5e1',
+    },
+    batchTemplateBtn: {
+      border: '1px solid #cbd5e1',
+      background: '#ffffff',
+    },
+    batchKpiChip: {
+      background: '#f8fafc',
+      border: '1px solid #e2e8f0',
+    },
+  };
+}
+
+function buildThemedStyles(isDark, palette) {
+  if (isDark) return baseStyles;
+  const overrides = getThemeStyleOverrides(palette);
+  const merged = { ...baseStyles };
+  for (const [key, patch] of Object.entries(overrides)) {
+    merged[key] = { ...baseStyles[key], ...patch };
+  }
+  return merged;
+}
+
+const baseStyles = {
   container: {
     padding: '28px',
     display: 'flex',
@@ -2079,7 +2369,9 @@ const styles = {
     alignItems: 'center',
     gap: '8px',
     background: 'rgba(239, 68, 68, 0.12)',
-    border: '1px solid rgba(239, 68, 68, 0.35)',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'rgba(239, 68, 68, 0.35)',
     borderRadius: '8px',
     padding: '8px 14px',
     color: '#f87171',
@@ -2148,7 +2440,9 @@ const styles = {
   },
   presetChip: {
     background: 'var(--bg-card-hover)',
-    border: '1px solid var(--border-subtle)',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'var(--border-subtle)',
     borderRadius: '6px',
     padding: '4px 10px',
     fontSize: '11px',
@@ -2258,7 +2552,9 @@ const styles = {
   predictionError: {
     marginTop: '14px',
     padding: '10px 14px',
-    border: '1px solid rgba(248, 113, 113, 0.35)',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'rgba(248, 113, 113, 0.35)',
     borderRadius: '8px',
     background: 'rgba(127, 29, 29, 0.2)',
     color: '#fca5a5',
@@ -2272,8 +2568,11 @@ const styles = {
   },
   predictionSummaryBanner: {
     background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.85) 100%)',
-    border: '1px solid var(--border-subtle)',
-    borderLeftWidth: '4px',
+    borderWidth: '1px 1px 1px 4px',
+    borderStyle: 'solid',
+    borderTopColor: 'var(--border-subtle)',
+    borderRightColor: 'var(--border-subtle)',
+    borderBottomColor: 'var(--border-subtle)',
     borderRadius: '10px',
     padding: '14px 18px',
     display: 'flex',
@@ -2521,7 +2820,9 @@ const styles = {
     gap: '8px',
     padding: '12px 14px',
     borderRadius: '10px',
-    border: '1px solid var(--border-subtle)',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'var(--border-subtle)',
     background: 'var(--bg-card-hover)',
     cursor: 'pointer',
     transition: 'all 0.15s ease',
@@ -2542,7 +2843,9 @@ const styles = {
     width: '14px',
     height: '14px',
     borderRadius: '50%',
-    border: '2px solid var(--text-dim)',
+    borderWidth: '2px',
+    borderStyle: 'solid',
+    borderColor: 'var(--text-dim)',
     marginTop: '2px',
     flexShrink: 0,
   },
@@ -3180,7 +3483,9 @@ const styles = {
     fontSize: '10px',
     fontWeight: 700,
     letterSpacing: '0.06em',
-    border: '1px solid transparent',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'transparent',
   },
   weatherBadgeHigh: {
     background: 'rgba(239, 68, 68, 0.14)',
@@ -3213,8 +3518,12 @@ const styles = {
   },
   weatherPortCard: {
     background: 'var(--bg-card-hover)',
-    border: '1px solid var(--border-subtle)',
-    borderTop: '3px solid #38bdf8',
+    borderWidth: '3px 1px 1px 1px',
+    borderStyle: 'solid',
+    borderTopColor: '#38bdf8',
+    borderRightColor: 'var(--border-subtle)',
+    borderBottomColor: 'var(--border-subtle)',
+    borderLeftColor: 'var(--border-subtle)',
     borderRadius: '10px',
     padding: '16px',
     display: 'flex',
@@ -3377,7 +3686,9 @@ const styles = {
   exportFilterPill: {
     padding: '7px 8px',
     borderRadius: '8px',
-    border: '1px solid var(--border-subtle)',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'var(--border-subtle)',
     background: 'var(--bg-card-hover)',
     color: 'var(--text-muted)',
     fontSize: '11px',
@@ -3418,7 +3729,9 @@ const styles = {
   },
   formatCard: {
     background: 'var(--bg-card-hover)',
-    border: '1.5px solid var(--border-subtle)',
+    borderWidth: '1.5px',
+    borderStyle: 'solid',
+    borderColor: 'var(--border-subtle)',
     borderRadius: '14px',
     padding: '18px 16px',
     cursor: 'pointer',
@@ -3458,7 +3771,9 @@ const styles = {
     width: '14px',
     height: '14px',
     borderRadius: '50%',
-    border: '2px solid var(--text-dim)',
+    borderWidth: '2px',
+    borderStyle: 'solid',
+    borderColor: 'var(--text-dim)',
     background: 'transparent',
     transition: 'border-color 0.2s, background 0.2s',
   },
