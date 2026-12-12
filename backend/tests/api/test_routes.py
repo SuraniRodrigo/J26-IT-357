@@ -136,6 +136,20 @@ def test_supply_export_pdf_endpoint():
     assert response.content[:4] == b'%PDF'
 
 
+def test_supply_export_filtered_endpoints():
+    csv_high = client.get('/api/supply/export?format=csv&risk_level=high')
+    assert csv_high.status_code == 200
+    assert 'supplier_risk_report_high.csv' in csv_high.headers.get('content-disposition', '')
+
+    pdf_med = client.get('/api/supply/export?format=pdf&risk_level=medium')
+    assert pdf_med.status_code == 200
+    assert 'supplier_risk_report_medium.pdf' in pdf_med.headers.get('content-disposition', '')
+    assert pdf_med.content[:4] == b'%PDF'
+
+    invalid = client.get('/api/supply/export?format=csv&risk_level=unknown')
+    assert invalid.status_code == 400
+
+
 def test_supply_latest_risk_endpoint():
     response = client.get('/api/supply/latest-risk')
     assert response.status_code == 200

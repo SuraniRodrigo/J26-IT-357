@@ -25,6 +25,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
   const [exportStatus, setExportStatus] = useState('');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState('pdf');
+  const [exportRiskLevel, setExportRiskLevel] = useState('all');
   const [weatherRisk, setWeatherRisk] = useState(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
   const [weatherError, setWeatherError] = useState('');
@@ -169,7 +170,7 @@ export default function SupplyDisruptionView({ onNavigate }) {
     setIsExporting(true);
     setExportStatus('');
     try {
-      await downloadSupplyRiskReport(exportFormat);
+      await downloadSupplyRiskReport(exportFormat, exportRiskLevel);
       setExportStatus(`${exportFormat.toUpperCase()} report downloaded successfully`);
       setTimeout(() => setExportStatus(''), 4000);
     } catch (error) {
@@ -1632,6 +1633,34 @@ export default function SupplyDisruptionView({ onNavigate }) {
                 >
                   ✕
                 </button>
+              </div>
+
+              {/* Filter by Risk Level */}
+              <div style={styles.exportFilterSection}>
+                <div style={styles.exportFilterLabel}>Filter by Risk Level</div>
+                <div style={styles.exportFilterPills}>
+                  {[
+                    { key: 'all', label: 'All Risks', activeStyle: styles.exportPillAllActive },
+                    { key: 'high', label: 'High Risk', activeStyle: styles.exportPillHighActive },
+                    { key: 'medium', label: 'Medium Risk', activeStyle: styles.exportPillMedActive },
+                    { key: 'low', label: 'Low Risk', activeStyle: styles.exportPillLowActive },
+                  ].map((opt) => {
+                    const isActive = exportRiskLevel === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setExportRiskLevel(opt.key)}
+                        style={{
+                          ...styles.exportFilterPill,
+                          ...(isActive ? opt.activeStyle : {}),
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Format Cards */}
@@ -3326,6 +3355,60 @@ const styles = {
     padding: '4px 8px',
     lineHeight: 1,
     transition: 'all 0.15s ease',
+  },
+  exportFilterSection: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    marginBottom: '16px',
+  },
+  exportFilterLabel: {
+    fontSize: '11px',
+    fontWeight: 700,
+    letterSpacing: '0.04em',
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+  },
+  exportFilterPills: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, 1fr)',
+    gap: '8px',
+  },
+  exportFilterPill: {
+    padding: '7px 8px',
+    borderRadius: '8px',
+    border: '1px solid var(--border-subtle)',
+    background: 'var(--bg-card-hover)',
+    color: 'var(--text-muted)',
+    fontSize: '11px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+    textAlign: 'center',
+  },
+  exportPillAllActive: {
+    borderColor: '#38bdf8',
+    background: 'rgba(56, 189, 248, 0.14)',
+    color: '#38bdf8',
+    fontWeight: 700,
+  },
+  exportPillHighActive: {
+    borderColor: '#f43f5e',
+    background: 'rgba(244, 63, 94, 0.15)',
+    color: '#fb7185',
+    fontWeight: 700,
+  },
+  exportPillMedActive: {
+    borderColor: '#f59e0b',
+    background: 'rgba(245, 158, 11, 0.15)',
+    color: '#fbbf24',
+    fontWeight: 700,
+  },
+  exportPillLowActive: {
+    borderColor: '#10b981',
+    background: 'rgba(16, 185, 129, 0.15)',
+    color: '#34d399',
+    fontWeight: 700,
   },
   formatCardGrid: {
     display: 'grid',

@@ -24,17 +24,22 @@ export async function getSupplyHistory(limit = 5) {
 /**
  * Download the supplier risk report in the requested format.
  * @param {'csv'|'pdf'} format - Export format. Defaults to 'csv'.
+ * @param {'all'|'high'|'medium'|'low'} riskLevel - Optional risk level filter. Defaults to 'all'.
  */
-export async function downloadSupplyRiskReport(format = 'csv') {
-  const response = await fetch(`${API_BASE_URL}/api/supply/export?format=${format}`);
+export async function downloadSupplyRiskReport(format = 'csv', riskLevel = 'all') {
+  const level = (riskLevel || 'all').toLowerCase();
+  const response = await fetch(
+    `${API_BASE_URL}/api/supply/export?format=${encodeURIComponent(format)}&risk_level=${encodeURIComponent(level)}`
+  );
   if (!response.ok) {
     throw new Error(`Export failed: ${response.status}`);
   }
+  const suffix = level === 'all' ? '' : `_${level}`;
   const blob = await response.blob();
   const downloadUrl = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = downloadUrl;
-  link.setAttribute('download', `supplier_risk_report.${format}`);
+  link.setAttribute('download', `supplier_risk_report${suffix}.${format}`);
   document.body.appendChild(link);
   link.click();
   link.remove();

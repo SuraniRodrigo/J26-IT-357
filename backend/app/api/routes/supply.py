@@ -142,6 +142,20 @@ def _row_values(r: SupplyRiskRecord) -> list:
     ]
 
 
+_RISK_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+
+def _sort_records_by_risk(records: Sequence[SupplyRiskRecord]) -> list[SupplyRiskRecord]:
+    def _sort_key(r: SupplyRiskRecord):
+        lvl = (r.risk_level or "low").lower()
+        tier = _RISK_ORDER.get(lvl, 3)
+        prob = float(r.disruption_probability or 0.0)
+        ts = r.created_at.timestamp() if hasattr(r.created_at, "timestamp") and r.created_at else 0.0
+        return (tier, -prob, -ts, -(r.id or 0))
+
+    return sorted(records, key=_sort_key)
+
+
 def _build_csv(records: Sequence[SupplyRiskRecord]) -> str:
     output = io.StringIO()
     writer = csv.writer(output)
@@ -151,7 +165,7 @@ def _build_csv(records: Sequence[SupplyRiskRecord]) -> str:
     return output.getvalue()
 
 
-def _build_pdf(records: Sequence[SupplyRiskRecord]) -> bytes:
+def _build_pdf(records: Sequence[SupplyRiskRecord], risk_level: str = "all") -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT
     from reportlab.lib.pagesizes import A4, landscape
@@ -239,10 +253,12 @@ def _build_pdf(records: Sequence[SupplyRiskRecord]) -> bytes:
 
     story = []
 
+    scope_label = "Scope: ALL RISK LEVELS" if risk_level == "all" else f"Scope: {risk_level.upper()} RISK ONLY"
+
     # ---- Header banner (800pt width matching table) ----
     banner_data = [[
-        Paragraph("🔗 OptiChain — Procurement Guardian", h1),
-        Paragraph("Supplier Risk Audit Report", subtitle_st),
+        Paragraph("OptiChain — Procurement Guardian", h1),
+        Paragraph(f"Supplier Risk Audit Report · {scope_label}", subtitle_st),
         Paragraph(f"Generated: {generated_at}", meta_st),
     ]]
     banner_col_w = [470, 180, 150]
@@ -296,46 +312,69 @@ def _build_pdf(records: Sequence[SupplyRiskRecord]) -> bytes:
     story.append(cards)
     story.append(Spacer(1, 14))
 
-    # ---- Data table ----
+    # ---- Categorized Data Tables (HIGH -> MEDIUM -> LOW) ----
     header_row = [Paragraph(h, header_cell_st) for h in _CSV_HEADERS]
-    table_data = [header_row]
-
-    for r in records:
-        vals = _row_values(r)
-        risk_level = str(vals[11]).lower()
-        row = []
-        for i, v in enumerate(vals):
-            if i in (1, 2, 3, 7, 8):
-                # Product Name, Category Name, Supplier Name, Shipping Mode, Order Region: left align
-                row.append(Paragraph(str(v), cell_left_st))
-            elif i == 11:
-                # Risk level badge
-                row.append(Paragraph(risk_level.upper(), rl_styles.get(risk_level, rl_styles["low"])))
-            else:
-                row.append(Paragraph(str(v), cell_st))
-        table_data.append(row)
-
-    # Column widths strictly matching printable width (~800pt total)
     col_widths = [85, 95, 75, 80, 35, 65, 60, 70, 75, 55, 55, 50]
 
-    table = Table(table_data, colWidths=col_widths, repeatRows=1)
-    ts = [
-        ("BACKGROUND", (0, 0), (-1, 0), BRAND_DARK),
-        ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, 0), 7.5),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, ROW_ALT]),
-        ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("LEFTPADDING", (0, 0), (-1, -1), 2),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-        ("LINEAFTER", (0, 0), (0, -1), 1.2, ACCENT_LIGHT),
+    sections = [
+        ("high", "1. HIGH RISK SHIPMENTS", HIGH_RED),
+        ("medium", "2. MEDIUM RISK SHIPMENTS", MED_AMBER),
+        ("low", "3. LOW RISK SHIPMENTS", LOW_GREEN),
     ]
-    table.setStyle(TableStyle(ts))
-    story.append(table)
+
+    for sec_key, sec_title, sec_color in sections:
+        sec_records = [r for r in records if (r.risk_level or "low").lower() == sec_key]
+        if not sec_records:
+            continue
+
+        sec_banner = Table(
+            [[Paragraph(f"{sec_title} ({len(sec_records)})", ParagraphStyle(
+                f"sec_{sec_key}", parent=styles["Normal"],
+                fontSize=9, textColor=WHITE, fontName="Helvetica-Bold", alignment=TA_LEFT,
+            ))]],
+            colWidths=[800],
+        )
+        sec_banner.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), sec_color),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.append(sec_banner)
+        story.append(Spacer(1, 4))
+
+        table_data = [header_row]
+        for r in sec_records:
+            vals = _row_values(r)
+            rl = str(vals[11]).lower()
+            row = []
+            for i, v in enumerate(vals):
+                if i in (1, 2, 3, 7, 8):
+                    row.append(Paragraph(str(v), cell_left_st))
+                elif i == 11:
+                    row.append(Paragraph(rl.upper(), rl_styles.get(rl, rl_styles["low"])))
+                else:
+                    row.append(Paragraph(str(v), cell_st))
+            table_data.append(row)
+
+        table = Table(table_data, colWidths=col_widths, repeatRows=1)
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), BRAND_DARK),
+            ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, 0), 7.5),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, ROW_ALT]),
+            ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("LEFTPADDING", (0, 0), (-1, -1), 2),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+            ("LINEAFTER", (0, 0), (0, -1), 1.2, ACCENT_LIGHT),
+        ]))
+        story.append(table)
+        story.append(Spacer(1, 12))
 
     # ---- Footer ----
     story.append(Spacer(1, 10))
@@ -353,28 +392,41 @@ def _build_pdf(records: Sequence[SupplyRiskRecord]) -> bytes:
 @router.get("/supply/export")
 def supply_export(
     format: str = Query(default="csv", pattern="^(csv|pdf)$"),
+    risk_level: str = Query(default="all"),
     db: Session = Depends(get_db),
 ) -> Response:
+    normalized_level = risk_level.strip().lower()
+    if normalized_level not in ("all", "high", "medium", "low"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid risk_level. Must be one of: all, high, medium, low.",
+        )
+
     repo = SupplyRepository(db)
     records = repo.list_all()
+    if normalized_level != "all":
+        records = [r for r in records if (r.risk_level or "low").lower() == normalized_level]
+    sorted_records = _sort_records_by_risk(records)
+
+    suffix = "" if normalized_level == "all" else f"_{normalized_level}"
 
     if format == "pdf":
-        pdf_bytes = _build_pdf(records)
+        pdf_bytes = _build_pdf(sorted_records, risk_level=normalized_level)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": 'attachment; filename="supplier_risk_report.pdf"'
+                "Content-Disposition": f'attachment; filename="supplier_risk_report{suffix}.pdf"'
             },
         )
 
     # Default: CSV
-    csv_content = _build_csv(records)
+    csv_content = _build_csv(sorted_records)
     return Response(
         content=csv_content,
         media_type="text/csv",
         headers={
-            "Content-Disposition": 'attachment; filename="supplier_risk_report.csv"'
+            "Content-Disposition": f'attachment; filename="supplier_risk_report{suffix}.csv"'
         },
     )
 
